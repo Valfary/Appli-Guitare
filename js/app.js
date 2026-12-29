@@ -1,5 +1,3 @@
-import { initializeDataStore } from './data/database.js';
-
 const tabs = [
   { id: 'generer', label: 'Générer' },
   { id: 'historique', label: 'Historique' },
@@ -14,6 +12,7 @@ let activeRegistration = null;
 let displayedTab = null;
 let screens = new Map();
 let renderSequence = 0;
+let dataInitializationStatus = 'Initialisation de la base locale…';
 
 function requestStoragePersistence() {
   if (!navigator.storage?.persist) {
@@ -106,7 +105,8 @@ async function showTab(id) {
 
   const screen = await module.render({
     storageStatus,
-    cacheVersion: readCacheVersion
+    cacheVersion: readCacheVersion,
+    dataInitializationStatus
   });
 
   if (sequence !== renderSequence) {
@@ -135,20 +135,34 @@ async function refreshVisibleVersion() {
   }
 }
 
+function updateDataInitializationStatus(status) {
+  dataInitializationStatus = status;
+  const statusLabel = document.querySelector('#database-status');
+  if (displayedTab === 'reglages' && statusLabel) {
+    statusLabel.textContent = status;
+  }
+}
+
 async function start() {
   buildNavigation();
   const cachePreparation = prepareServiceWorker().catch((error) => {
     console.error('La préparation du fonctionnement hors ligne a échoué.', error);
   });
-  const dataInitialization = initializeDataStore();
-
   const loadedScreens = await Promise.all(tabs.map(async (tab) => {
     const module = await import(`./ui/${tab.id}.js`);
     return [tab.id, module];
   }));
   screens = new Map(loadedScreens);
-  await dataInitialization;
   await showTab(tabs[0].id);
+
+  import('./data/database.js')
+    .then(({ initializeDataStore }) => initializeDataStore())
+    .then(() => updateDataInitializationStatus('Base locale prête.'))
+    .catch((error) => {
+      console.error('L’initialisation de la base locale a échoué.', error);
+      updateDataInitializationStatus(`Base locale indisponible : ${error.message}`);
+    });
+
   await cachePreparation;
   await refreshVisibleVersion();
 
@@ -158,9 +172,10 @@ async function start() {
 }
 
 start().catch((error) => {
-  console.error('Le démarrage de l’application a échoué.', error);
-  const message = document.createElement('p');
-  message.className = 'loading-message';
-  message.textContent = `L’application n’a pas pu démarrer : ${error.message}`;
-  main.replaceChildren(message);
+  const message = new Error(`Le démarrage de l’application a échoué : ${error.message}`);
+  const status = document.createElement('p');
+  status.className = 'loading-message';
+  status.textContent = message.message;
+  main.replaceChildren(status);
+  console.error(message, error);
 });

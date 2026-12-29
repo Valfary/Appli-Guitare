@@ -1,4 +1,4 @@
-export function render({ storageStatus, cacheVersion }) {
+export function render({ storageStatus, cacheVersion, dataInitializationStatus }) {
   const section = document.createElement('section');
   section.className = 'screen';
 
@@ -27,7 +27,13 @@ export function render({ storageStatus, cacheVersion }) {
     versionLabel.textContent = version;
   });
 
-  status.append(storageLine, versionLine);
+  const databaseLine = document.createElement('p');
+  const databaseLabel = document.createElement('span');
+  databaseLabel.id = 'database-status';
+  databaseLabel.textContent = dataInitializationStatus;
+  databaseLine.append('Base locale : ', databaseLabel);
+
+  status.append(storageLine, versionLine, databaseLine);
   section.append(title, text, status);
   return section;
 }
