@@ -71,12 +71,121 @@ function summarizeImport(existingByStore, imported) {
   return { summary, writes };
 }
 
+function validateLibraryRelationships(data, existingNodes = []) {
+  const nodes = new Map([...existingNodes, ...data.noeuds].map((node) => [node.id, node]));
+  for (const node of data.noeuds) {
+    if (node.parentId === null) {
+      if (node.niveau !== 1) {
+        throw new TypeError(`« ${node.nom} » doit être une catégorie racine.`);
+      }
+      continue;
+    }
+    const parent = nodes.get(node.parentId);
+    if (!parent || parent.niveau !== node.niveau - 1) {
+      throw new TypeError(`La hiérarchie de la bibliothèque est invalide pour « ${node.nom} ».`);
+    }
+  }
+  for (const exercise of data.exercices) {
+    const family = nodes.get(exercise.familleId);
+    if (!family || family.niveau !== 3) {
+      throw new TypeError(`La famille de l’exercice « ${exercise.nom} » est absente ou n’est pas une famille.`);
+    }
+  }
+}
+
 async function readAllData(store) {
   const entries = await Promise.all(DATA_STORES.map(async (storeName) => [
     storeName,
     await store.getAll(storeName)
   ]));
   return Object.fromEntries(entries);
+}
+
+const LIBRARY_STORES = ['noeuds', 'exercices', 'morceaux'];
+
+async function prepareLibraryImport(input, store) {
+  const imported = parseAndValidate(input);
+  const [nodes, exercises, pieces] = await Promise.all(
+    LIBRARY_STORES.map((storeName) => store.getAll(storeName))
+  );
+  validateLibraryRelationships(imported, nodes);
+  const existing = { noeuds: nodes, exercices: exercises, morceaux: pieces };
+  const summary = {};
+  const writes = {};
+
+  for (const storeName of LIBRARY_STORES) {
+    const compared = compareRecords(existing[storeName], imported[storeName]);
+    summary[storeName] = compared.summary;
+    writes[storeName] = compared.recordsToWrite;
+  }
+  summary.totalAjoutes = LIBRARY_STORES.reduce((total, name) => total + summary[name].ajoutes, 0);
+  summary.totalModifies = LIBRARY_STORES.reduce((total, name) => total + summary[name].modifies, 0);
+  summary.totalInchanges = LIBRARY_STORES.reduce((total, name) => total + summary[name].inchanges, 0);
+  return { summary, writes, imported };
+}
+
+export async function previewLibraryImport(input, { store = dataStore } = {}) {
+  const { summary } = await prepareLibraryImport(input, store);
+  return summary;
+}
+
+export async function importLibraryData(input, { store = dataStore } = {}) {
+  const imported = parseAndValidate(input);
+  const database = await store.open();
+  const transaction = database.transaction(LIBRARY_STORES, 'readwrite');
+  let operationError;
+  const completion = new Promise((resolve, reject) => {
+    transaction.oncomplete = () => resolve();
+    transaction.onabort = () => reject(operationError || transaction.error
+      || new Error('La fusion de la bibliothèque a été annulée.'));
+    transaction.onerror = () => reject(transaction.error || new Error('La fusion de la bibliothèque a échoué.'));
+  });
+
+  let remainingReads = LIBRARY_STORES.length;
+  let result;
+  let writesQueued = false;
+  const existing = {};
+
+  for (const storeName of LIBRARY_STORES) {
+    const objectStore = transaction.objectStore(storeName);
+    const request = objectStore.getAll();
+    request.onsuccess = () => {
+      existing[storeName] = request.result;
+      remainingReads -= 1;
+      if (remainingReads !== 0 || writesQueued) {
+        return;
+      }
+
+      writesQueued = true;
+      try {
+        validateLibraryRelationships(imported, existing.noeuds);
+        const prepared = {};
+        result = {};
+        for (const name of LIBRARY_STORES) {
+          const compared = compareRecords(existing[name], imported[name]);
+          result[name] = compared.summary;
+          prepared[name] = compared.recordsToWrite;
+        }
+        result.totalAjoutes = LIBRARY_STORES.reduce((total, name) => total + result[name].ajoutes, 0);
+        result.totalModifies = LIBRARY_STORES.reduce((total, name) => total + result[name].modifies, 0);
+        result.totalInchanges = LIBRARY_STORES.reduce((total, name) => total + result[name].inchanges, 0);
+
+        for (const name of LIBRARY_STORES) {
+          const target = transaction.objectStore(name);
+          for (const record of prepared[name]) {
+            target.put(record);
+          }
+        }
+      } catch (error) {
+        operationError = error;
+        transaction.abort();
+      }
+    };
+    request.onerror = () => transaction.abort();
+  }
+
+  await completion;
+  return result;
 }
 
 export async function exportData({ store = dataStore, now = new Date() } = {}) {

@@ -42,7 +42,13 @@ Ouvrez le site HTTPS dans Edge ou Chrome. Utilisez l’icône d’installation d
 
 Avec le serveur local lancé, ouvrez `http://localhost:8000/tests/data-tests.html`. La page exécute des tests automatiques dans le navigateur, utilise des bases IndexedDB temporaires et affiche le nombre de réussites et d’échecs. Elle ne modifie pas les données de l’application.
 
-La couche de données crée la base locale `atelier-guitare` et sa configuration initiale. Les entités sont conservées dans IndexedDB, avec suppression logique via `supprime`. Les fonctions d’export, de prévisualisation et de fusion sont disponibles dans `js/data/backup.js` ; l’interface de sauvegarde et d’import sera ajoutée à l’étape Réglages. Le fichier JSON contient le numéro de format, la date d’export, l’identifiant d’appareil, les entités et la configuration. Les formats plus récents ou antérieurs au premier format pris en charge sont refusés explicitement.
+La couche de données crée la base locale `atelier-guitare` et sa configuration initiale. Les entités sont conservées dans IndexedDB, avec suppression logique via `supprime`. Les fonctions d’export, de prévisualisation et de fusion sont disponibles dans `js/data/backup.js` ; l’interface de sauvegarde générale sera ajoutée à l’étape Réglages. Le fichier JSON contient le numéro de format, la date d’export, l’identifiant d’appareil, les entités et la configuration. Les formats plus récents ou antérieurs au premier format pris en charge sont refusés explicitement.
+
+## Utiliser la bibliothèque
+
+L’onglet **Bibliothèque** crée au premier démarrage les catégories Échauffement, Technique et Répertoire. Dans Exercices, les catégories contiennent des sous-catégories, des familles, puis des exercices. Les nœuds acceptent les réglages Désactivé, Rare, Base, Fréquent ou Hérité ; les exercices ont une durée fixe de 2 à 5 minutes. Les morceaux se gèrent dans l’onglet interne **Morceaux**.
+
+Pour charger une bibliothèque préparée, sélectionnez **Importer une bibliothèque JSON**. Le fichier doit suivre le format d’export complet décrit à la section 8 du cahier des charges. L’application montre un aperçu et n’effectue la fusion qu’après confirmation. Cette action ne touche qu’aux catégories, familles, exercices et morceaux ; les sessions et réglages locaux restent inchangés. La fusion respecte les identifiants, les dates de modification et les suppressions logiques. Aucun catalogue d’exercices n’est fourni avec l’application.
 
 ## Forcer une mise à jour
 

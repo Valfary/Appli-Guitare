@@ -1,7 +1,6 @@
 import { createDefaultConfiguration } from './configuration.js';
 import {
   createUuid,
-  DATABASE_STORES,
   DATA_STORES,
   ENTITY_STORES,
   validateRecord,

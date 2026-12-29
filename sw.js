@@ -1,4 +1,4 @@
-const CACHE_VERSION = '1.0.4';
+const CACHE_VERSION = '1.0.6';
 const CACHE_NAME = `guitare-pwa-${CACHE_VERSION}`;
 const PRECACHE_URLS = [
   './',
@@ -11,6 +11,7 @@ const PRECACHE_URLS = [
   './js/data/configuration.js',
   './js/data/database.js',
   './js/data/backup.js',
+  './js/data/library.js',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/apple-touch-icon.png'

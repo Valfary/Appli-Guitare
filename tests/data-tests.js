@@ -1,7 +1,14 @@
 import { createDefaultConfiguration } from '../js/data/configuration.js';
-import { exportData, importData, previewImport } from '../js/data/backup.js';
+import {
+  exportData,
+  importData,
+  importLibraryData,
+  previewImport,
+  previewLibraryImport
+} from '../js/data/backup.js';
 import { createDataStore } from '../js/data/database.js';
 import { createUuid } from '../js/data/model.js';
+import { ensureInitialCategories, removeNodeBranch } from '../js/data/library.js';
 
 const results = document.querySelector('#results');
 const summary = document.querySelector('#summary');
@@ -185,6 +192,98 @@ await test('expose une configuration par défaut valide', async () => {
   const defaultConfig = createDefaultConfiguration();
   assert(defaultConfig.parts[20].echauffement === 5, 'La configuration par défaut est incomplète.');
   assert(defaultConfig.supprime === false, 'La configuration doit être active.');
+});
+
+await test('crée les trois catégories principales une seule fois', async () => {
+  const created = await ensureInitialCategories({ store });
+  const repeated = await ensureInitialCategories({ store });
+  const roots = (await store.getAll('noeuds')).filter((node) => !node.supprime && node.parentId === null);
+  assert(created.length === 3, 'Les trois catégories initiales doivent être ajoutées.');
+  assert(repeated.length === 0, 'Un second démarrage ne doit pas créer de doublons.');
+  assert(roots.map((node) => node.nom).sort().join('|') === ['Échauffement', 'Répertoire', 'Technique'].sort().join('|'),
+    'Les catégories initiales sont incorrectes.');
+});
+
+await test('fusionne une bibliothèque sans importer les sessions ni la configuration', async () => {
+  const now = new Date().toISOString();
+  const category = {
+    id: createUuid(), nom: 'Technique de test', parentId: null, niveau: 1,
+    reglage: 'herite', ordre: 10, dateModif: now, supprime: false
+  };
+  const subcategory = {
+    id: createUuid(), nom: 'Arpèges', parentId: category.id, niveau: 2,
+    reglage: 'base', ordre: 0, dateModif: now, supprime: false
+  };
+  const family = {
+    id: createUuid(), nom: 'Arpèges 4 notes', parentId: subcategory.id, niveau: 3,
+    reglage: 'frequent', ordre: 0, dateModif: now, supprime: false
+  };
+  const exercise = {
+    id: createUuid(), nom: 'pima', familleId: family.id, duree: 3, actif: true,
+    force: false, forceDepuis: '', tempoCible: null, description: '',
+    dateModif: now, supprime: false
+  };
+  const backup = await exportData({ store, now: new Date() });
+  backup.data.noeuds.push(category, subcategory, family);
+  backup.data.exercices.push(exercise);
+  backup.data.sessions.push({
+    id: createUuid(), date: now, statut: 'realisee', source: 'manuelle',
+    dureeCible: 30, dureeTotale: 25, dateModif: now, supprime: false
+  });
+  backup.data.configuration.dateModif = new Date(Date.now() + 120000).toISOString();
+
+  const preview = await previewLibraryImport(backup.data, { store });
+  assert(preview.noeuds.ajoutes === 3 && preview.exercices.ajoutes === 1,
+    'L’aperçu doit compter les nouveaux nœuds et exercices.');
+
+  const configurationBeforeImport = await store.getConfiguration();
+  const beforeSessions = (await store.getAll('sessions')).length;
+  await importLibraryData(backup.data, { store });
+  assert((await store.getById('exercices', exercise.id)).nom === 'pima', 'L’exercice importé est absent.');
+  assert((await store.getAll('sessions')).length === beforeSessions, 'L’import ne doit pas ajouter les sessions.');
+  assert((await store.getConfiguration()).dateModif === configurationBeforeImport.dateModif,
+    'L’import ne doit pas remplacer la configuration.');
+});
+
+await test('refuse une bibliothèque aux relations incohérentes sans écriture partielle', async () => {
+  const backup = await exportData({ store, now: new Date() });
+  const now = new Date().toISOString();
+  backup.data.noeuds.push({
+    id: createUuid(), nom: 'Famille orpheline', parentId: createUuid(), niveau: 3,
+    reglage: 'base', ordre: 0, dateModif: now, supprime: false
+  });
+  let rejected = false;
+  try {
+    await importLibraryData(backup.data, { store });
+  } catch (error) {
+    rejected = error instanceof TypeError && error.message.includes('hiérarchie');
+  }
+  assert(rejected, 'La hiérarchie invalide doit produire une erreur explicite.');
+  assert(!(await store.getAll('noeuds')).some((node) => node.nom === 'Famille orpheline'),
+    'Aucun élément invalide ne doit être écrit.');
+});
+
+await test('supprime logiquement toute une branche et ses exercices', async () => {
+  const now = new Date().toISOString();
+  const category = {
+    id: createUuid(), nom: 'Branche temporaire', parentId: null, niveau: 1,
+    reglage: 'base', ordre: 20, dateModif: now, supprime: false
+  };
+  const subcategory = {
+    id: createUuid(), nom: 'Sous-branche', parentId: category.id, niveau: 2,
+    reglage: 'base', ordre: 0, dateModif: now, supprime: false
+  };
+  const family = {
+    id: createUuid(), nom: 'Famille temporaire', parentId: subcategory.id, niveau: 3,
+    reglage: 'base', ordre: 0, dateModif: now, supprime: false
+  };
+  const exercise = makeExercise(createUuid(), now);
+  exercise.familleId = family.id;
+  await store.saveMany('noeuds', [category, subcategory, family]);
+  await store.save('exercices', exercise);
+  const result = await removeNodeBranch(category.id, { store });
+  assert(result.noeuds === 3 && result.exercices === 1, 'La branche complète doit être marquée supprimée.');
+  assert((await store.getById('exercices', exercise.id)).supprime, 'L’exercice doit rester en base comme supprimé.');
 });
 
 await store.close();

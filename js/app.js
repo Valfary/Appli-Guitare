@@ -91,9 +91,18 @@ function buildNavigation() {
     button.type = 'button';
     button.textContent = tab.label;
     button.dataset.tabId = tab.id;
-    button.addEventListener('click', () => showTab(tab.id));
+    button.addEventListener('click', () => showTab(tab.id).catch(showScreenError));
     tabList.append(button);
   }
+}
+
+function showScreenError(error) {
+  const message = new Error(`Impossible d’ouvrir cet écran : ${error.message}`);
+  const status = document.createElement('p');
+  status.className = 'loading-message';
+  status.textContent = message.message;
+  main.replaceChildren(status);
+  console.error(message, error);
 }
 
 async function showTab(id) {
@@ -156,7 +165,11 @@ async function start() {
   await showTab(tabs[0].id);
 
   import('./data/database.js')
-    .then(({ initializeDataStore }) => initializeDataStore())
+    .then(async ({ initializeDataStore }) => {
+      await initializeDataStore();
+      const { ensureInitialCategories } = await import('./data/library.js');
+      await ensureInitialCategories();
+    })
     .then(() => updateDataInitializationStatus('Base locale prête.'))
     .catch((error) => {
       console.error('L’initialisation de la base locale a échoué.', error);
@@ -172,10 +185,5 @@ async function start() {
 }
 
 start().catch((error) => {
-  const message = new Error(`Le démarrage de l’application a échoué : ${error.message}`);
-  const status = document.createElement('p');
-  status.className = 'loading-message';
-  status.textContent = message.message;
-  main.replaceChildren(status);
-  console.error(message, error);
+  showScreenError(new Error(`Le démarrage de l’application a échoué : ${error.message}`));
 });
