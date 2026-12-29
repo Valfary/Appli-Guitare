@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#17251f">
+    <title>Tests de la couche de données</title>
+    <style>
+      body { max-width: 48rem; margin: 2rem auto; padding: 0 1rem; font: 1rem/1.5 system-ui, sans-serif; color: #17251f; }
+      li { margin: 0.4rem 0; }
+      .ok { color: #17663b; }
+      .error { color: #a32121; }
+      #summary { font-weight: 700; }
+    </style>
+    <script type="module" src="./data-tests.js"></script>
+  </head>
+  <body>
+    <h1>Tests de la couche de données</h1>
+    <p>Les tests utilisent une base temporaire séparée des données de l’application.</p>
+    <p id="summary" aria-live="polite">Tests en cours…</p>
+    <ol id="results"></ol>
+  </body>
+</html>

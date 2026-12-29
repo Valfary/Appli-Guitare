@@ -1,0 +1,49 @@
+# Atelier guitare classique
+
+Petite application web installable (PWA) pour organiser ses séances de guitare. Elle fonctionne sans réseau après son premier chargement. Aucune donnée personnelle n’est envoyée à un serveur.
+
+## Publier sur GitHub Pages
+
+1. Créez un dépôt **public** sur GitHub et ajoutez-y les fichiers de ce dossier.
+2. Dans le dépôt, ouvrez **Settings > Pages**.
+3. Dans **Build and deployment**, choisissez **Deploy from a branch**, puis la branche contenant les fichiers et le dossier **/(root)**. Enregistrez.
+4. Attendez la publication et ouvrez l’adresse indiquée par GitHub Pages. Le site et l’application sont conçus pour fonctionner dans le sous-dossier du dépôt.
+
+## Tester localement sur Windows
+
+Depuis le dossier du projet, ouvrez PowerShell et lancez :
+
+```powershell
+py -m http.server 8000
+```
+
+Ouvrez ensuite `http://localhost:8000` dans Edge ou Chrome. Gardez PowerShell ouvert pendant le test. Pour arrêter le serveur, utilisez `Ctrl+C`.
+
+## Installer sur iPhone
+
+1. Ouvrez l’adresse HTTPS publiée par GitHub Pages **dans Safari**.
+2. Touchez **Partager**, puis **Ajouter à l’écran d’accueil** et confirmez.
+3. Lancez l’application depuis son icône. Elle doit s’ouvrir sans barre d’adresse et présenter les quatre onglets.
+
+L’installation doit se faire depuis Safari ; les autres navigateurs iOS ne garantissent pas l’ajout en mode application autonome. iOS peut refuser la demande de stockage persistant ou supprimer des données si l’espace manque : cette étape ne stocke encore aucune donnée utilisateur.
+
+## Installer sur Windows
+
+Ouvrez le site HTTPS dans Edge ou Chrome. Utilisez l’icône d’installation dans la barre d’adresse ou le menu du navigateur, puis confirmez l’installation. L’application s’ouvrira dans sa propre fenêtre.
+
+## Vérifier le mode hors ligne
+
+1. Chargez le site une première fois et attendez l’apparition des onglets.
+2. Sur Windows, ouvrez les outils de développement du navigateur et activez le mode **Offline** dans l’onglet réseau. Sur iPhone, activez le mode avion.
+3. Rechargez ou relancez l’application, puis ouvrez chacun des quatre onglets.
+4. Le contenu provisoire et la navigation doivent rester accessibles. Rétablissez le réseau après le test.
+
+## Vérifier la couche de données (étape 2)
+
+Avec le serveur local lancé, ouvrez `http://localhost:8000/tests/data-tests.html`. La page exécute des tests automatiques dans le navigateur, utilise des bases IndexedDB temporaires et affiche le nombre de réussites et d’échecs. Elle ne modifie pas les données de l’application.
+
+La couche de données crée la base locale `atelier-guitare` et sa configuration initiale. Les entités sont conservées dans IndexedDB, avec suppression logique via `supprime`. Les fonctions d’export, de prévisualisation et de fusion sont disponibles dans `js/data/backup.js` ; l’interface de sauvegarde et d’import sera ajoutée à l’étape Réglages. Le fichier JSON contient le numéro de format, la date d’export, l’identifiant d’appareil, les entités et la configuration. Les formats plus récents ou antérieurs au premier format pris en charge sont refusés explicitement.
+
+## Forcer une mise à jour
+
+Après avoir publié vos modifications, augmentez `CACHE_VERSION` dans `sw.js` (par exemple de `1.0.0` à `1.0.1`), puis publiez le fichier. Le service worker installe le nouveau cache et prend la relève automatiquement ; rechargez l’application si elle était déjà ouverte. Le numéro actif est visible dans **Réglages**.
