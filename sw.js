@@ -1,4 +1,4 @@
-const CACHE_VERSION = '1.0.6';
+const CACHE_VERSION = '1.0.8';
 const CACHE_NAME = `guitare-pwa-${CACHE_VERSION}`;
 const PRECACHE_URLS = [
   './',
@@ -17,10 +17,21 @@ const PRECACHE_URLS = [
   './icons/apple-touch-icon.png'
 ];
 
+async function cacheResources(cache, urls) {
+  await Promise.all(urls.map(async (url) => {
+    const request = new Request(url, { cache: 'reload' });
+    const response = await fetch(request);
+    if (!response.ok) {
+      throw new Error(`Impossible de mettre en cache ${url} : HTTP ${response.status}.`);
+    }
+    await cache.put(url, response);
+  }));
+}
+
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME)
-      .then((cache) => cache.addAll(PRECACHE_URLS))
+      .then((cache) => cacheResources(cache, PRECACHE_URLS))
       .then(() => self.skipWaiting())
   );
 });
@@ -64,7 +75,7 @@ self.addEventListener('message', (event) => {
 
     event.waitUntil(
       caches.open(CACHE_NAME)
-        .then((cache) => cache.addAll(urls.map((url) => url.href)))
+        .then((cache) => cacheResources(cache, urls.map((url) => url.href)))
         .then(() => reply({ ok: true }))
         .catch((error) => reply({ error: error.message }))
     );

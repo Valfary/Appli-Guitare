@@ -46,7 +46,7 @@ La couche de données crée la base locale `atelier-guitare` et sa configuration
 
 ## Utiliser la bibliothèque
 
-L’onglet **Bibliothèque** crée au premier démarrage les catégories Échauffement, Technique et Répertoire. Dans Exercices, les catégories contiennent des sous-catégories, des familles, puis des exercices. Les nœuds acceptent les réglages Désactivé, Rare, Base, Fréquent ou Hérité ; les exercices ont une durée fixe de 2 à 5 minutes. Les morceaux se gèrent dans l’onglet interne **Morceaux**.
+L’onglet **Bibliothèque** crée au premier démarrage les catégories Échauffement, Technique et Répertoire. Dans Exercices, les catégories contiennent des sous-catégories, des familles, puis des exercices. Les lignes sont condensées ; les catégories principales sont ouvertes au départ et chaque étage peut être replié ou déplié à l’aide du bouton `+`/`−`. Les nœuds acceptent les réglages Désactivé, Rare, Base, Fréquent ou Hérité ; les exercices ont une durée fixe de 2 à 5 minutes. Les morceaux se gèrent dans l’onglet interne **Morceaux**.
 
 Pour charger une bibliothèque préparée, sélectionnez **Importer une bibliothèque JSON**. Le fichier doit suivre le format d’export complet décrit à la section 8 du cahier des charges. L’application montre un aperçu et n’effectue la fusion qu’après confirmation. Cette action ne touche qu’aux catégories, familles, exercices et morceaux ; les sessions et réglages locaux restent inchangés. La fusion respecte les identifiants, les dates de modification et les suppressions logiques. Aucun catalogue d’exercices n’est fourni avec l’application.
 

@@ -169,6 +169,27 @@ body {
   opacity: 0.65;
 }
 
+.library-button-icon {
+  display: inline-grid;
+  flex: 0 0 2rem;
+  width: 2rem;
+  min-height: 2rem;
+  padding: 0;
+  place-items: center;
+  font-size: 1.15rem;
+  line-height: 1;
+}
+
+.library-disclosure {
+  border-color: transparent;
+  background: #e7ece8;
+  font-size: 1.35rem;
+}
+
+.library-disclosure-spacer {
+  flex: 0 0 2rem;
+}
+
 .library-editor,
 .library-import-preview {
   margin: 1rem 0;
@@ -232,23 +253,31 @@ body {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem;
-  padding: 0.7rem 0;
+  gap: 0.35rem;
+  min-height: 3rem;
+  padding: 0.35rem 0;
 }
 
 .library-row > strong,
 .library-piece-details {
   flex: 1 1 10rem;
+  min-width: 7rem;
+}
+
+.library-row > strong {
+  font-size: 0.96rem;
+  overflow-wrap: anywhere;
 }
 
 .library-type {
   display: inline-block;
-  padding: 0.2rem 0.5rem;
+  padding: 0.15rem 0.4rem;
   border-radius: 999px;
   background: #e7ece8;
   color: #314b3d;
-  font-size: 0.8rem;
+  font-size: 0.72rem;
   font-weight: 650;
+  white-space: nowrap;
 }
 
 .library-forced {
@@ -257,7 +286,28 @@ body {
 }
 
 .library-weight-field {
-  flex: 0 1 10rem;
+  flex: 0 0 6.5rem;
+}
+
+.library-field-compact {
+  display: block;
+  min-width: 0;
+  width: 6.5rem;
+}
+
+.library-field-compact > span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+}
+
+.library-field-compact select {
+  min-height: 2.25rem;
+  padding: 0.3rem 0.4rem;
+  font-size: 0.86rem;
 }
 
 .library-tree,
@@ -276,20 +326,41 @@ body {
   border-top: 1px solid var(--line);
 }
 
+.library-tree-children[hidden],
+.library-exercises[hidden] {
+  display: none;
+}
+
 .library-tree-children {
-  margin-left: 0.8rem;
-  padding-left: 0.8rem;
-  border-left: 2px solid #d5ddd7;
+  margin-left: 0.65rem;
+  padding-left: 0.65rem;
+  border-left: 1px solid #c7cec8;
 }
 
 .library-exercises {
-  margin-left: 0.6rem;
-  padding-left: 0.7rem;
-  border-left: 2px solid #e4d8bd;
+  margin-left: 0.65rem;
+  padding-left: 0.65rem;
+  border-left: 1px solid #d8c49b;
 }
 
 .library-exercise-row {
-  font-size: 0.92rem;
+  min-height: 2.75rem;
+  font-size: 0.88rem;
+}
+
+.library-exercise-name {
+  flex: 1 1 9rem;
+  overflow-wrap: anywhere;
+}
+
+.library-count {
+  min-width: 1.4rem;
+  padding: 0.1rem 0.35rem;
+  border-radius: 999px;
+  background: #edf0ed;
+  color: var(--muted);
+  font-size: 0.76rem;
+  text-align: center;
 }
 
 .library-piece-details {

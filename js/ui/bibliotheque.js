@@ -35,6 +35,13 @@ function createButton(label, action, className = '') {
   return button;
 }
 
+function createIconButton(icon, label, action, className = '') {
+  const button = createButton(icon, action, `library-button-icon ${className}`.trim());
+  button.setAttribute('aria-label', label);
+  button.title = label;
+  return button;
+}
+
 function createField(labelText, value, { type = 'text', options, min, max, step = '1', required = false } = {}) {
   const label = document.createElement('label');
   label.className = 'library-field';
@@ -114,6 +121,8 @@ export async function render() {
   section.className = 'screen library-screen';
   let activeTab = 'exercices';
   let pendingImport = null;
+  const expandedNodes = new Set();
+  const collapsedNodes = new Set();
   await ensureInitialCategories();
 
   async function loadData() {
@@ -195,16 +204,21 @@ export async function render() {
     openEditor(node ? 'Modifier le nœud' : `Ajouter ${level === 1 ? 'une catégorie' : level === 2 ? 'une sous-catégorie' : 'une famille'}`,
       fields, async ([name, parent, weight, order]) => {
         const now = new Date().toISOString();
+        const parentId = level === 1 ? null : parent.value;
         await dataStore.save('noeuds', {
           id: node?.id ?? createUuid(),
           nom: name.value.trim(),
-          parentId: level === 1 ? null : parent.value,
+          parentId,
           niveau: level,
           reglage: weight.value,
           ordre: Number(order.value),
           dateModif: now,
           supprime: false
         });
+        if (parentId) {
+          collapsedNodes.delete(parentId);
+          expandedNodes.add(parentId);
+        }
       });
   }
 
@@ -222,6 +236,8 @@ export async function render() {
     openEditor(exercise ? 'Modifier l’exercice' : 'Ajouter un exercice', fields,
       async ([name, familyId, duration, description, active, forced]) => {
         const now = new Date().toISOString();
+        collapsedNodes.delete(familyId.value);
+        expandedNodes.add(familyId.value);
         await dataStore.save('exercices', {
           id: exercise?.id ?? createUuid(),
           nom: name.value.trim(),
@@ -351,6 +367,34 @@ export async function render() {
       const item = document.createElement('li');
       const row = document.createElement('div');
       row.className = 'library-row';
+      const children = childrenByParent.get(node.id) ?? [];
+      const familyExercises = node.niveau === 3 ? (exerciseByFamily.get(node.id) ?? []) : [];
+      const hasContents = children.length > 0 || familyExercises.length > 0;
+      const expanded = !collapsedNodes.has(node.id) && (node.niveau === 1 || expandedNodes.has(node.id));
+      const contentId = `library-content-${node.id}`;
+
+      if (hasContents) {
+        const disclosure = createIconButton(expanded ? '−' : '+',
+          `${expanded ? 'Replier' : 'Déplier'} ${node.nom}`, async () => {
+            if (expanded) {
+              expandedNodes.delete(node.id);
+              collapsedNodes.add(node.id);
+            } else {
+              collapsedNodes.delete(node.id);
+              expandedNodes.add(node.id);
+            }
+            await renderContent();
+          }, 'library-disclosure');
+        disclosure.setAttribute('aria-expanded', String(expanded));
+        disclosure.setAttribute('aria-controls', contentId);
+        row.append(disclosure);
+      } else {
+        const spacer = document.createElement('span');
+        spacer.className = 'library-disclosure-spacer';
+        spacer.setAttribute('aria-hidden', 'true');
+        row.append(spacer);
+      }
+
       const name = document.createElement('strong');
       name.textContent = node.nom;
       const type = document.createElement('span');
@@ -359,7 +403,8 @@ export async function render() {
       row.append(name, type);
 
       const weight = createField('Pondération', node.reglage, { options: WEIGHT_OPTIONS });
-      weight.label.classList.add('library-weight-field');
+      weight.label.classList.add('library-weight-field', 'library-field-compact');
+      weight.input.setAttribute('aria-label', `Pondération de ${node.nom}`);
       weight.input.addEventListener('change', async () => {
         try {
           await dataStore.save('noeuds', { ...node, reglage: weight.input.value, dateModif: new Date().toISOString() });
@@ -368,14 +413,22 @@ export async function render() {
         }
       });
       row.append(weight.label);
-      row.append(createButton('Modifier', () => openNodeEditor(node, nodes)));
+      row.append(createIconButton('✎', `Modifier ${node.nom}`, () => openNodeEditor(node, nodes)));
       if (node.niveau < 3) {
-        row.append(createButton(node.niveau === 1 ? 'Ajouter une sous-catégorie' : 'Ajouter une famille',
+        row.append(createIconButton('+', `Ajouter ${node.niveau === 1 ? 'une sous-catégorie' : 'une famille'} à ${node.nom}`,
           () => openNodeEditor(null, nodes, node.id)));
       } else {
-        row.append(createButton('Ajouter un exercice', () => openExerciseEditor(null, node, nodes.filter((item) => item.niveau === 3))));
+        row.append(createIconButton('＋', `Ajouter un exercice à ${node.nom}`,
+          () => openExerciseEditor(null, node, nodes.filter((item) => item.niveau === 3))));
       }
-      row.append(createButton('Supprimer', async () => {
+      if (hasContents) {
+        const count = document.createElement('span');
+        count.className = 'library-count';
+        count.textContent = String(children.length + familyExercises.length);
+        count.setAttribute('aria-label', `${children.length + familyExercises.length} élément(s) contenu(s)`);
+        row.append(count);
+      }
+      row.append(createIconButton('×', `Supprimer ${node.nom} et son contenu`, async () => {
         if (!window.confirm(`Supprimer logiquement « ${node.nom} » et tout son contenu ? Ces éléments seront exclus de la bibliothèque, sans effacement physique.`)) {
           return;
         }
@@ -388,33 +441,36 @@ export async function render() {
       }, 'library-button-danger'));
       item.append(row);
 
-      if (node.niveau === 3) {
-        const familyExercises = exerciseByFamily.get(node.id) ?? [];
-        if (familyExercises.length > 0) {
-          const exerciseList = document.createElement('ul');
-          exerciseList.className = 'library-exercises';
-          for (const exercise of familyExercises) {
-            const exerciseItem = document.createElement('li');
-            const exerciseRow = document.createElement('div');
-            exerciseRow.className = 'library-row library-exercise-row';
-            const exerciseName = document.createElement('span');
-            exerciseName.textContent = `${exercise.nom} — ${exercise.duree} min`;
-            exerciseRow.append(exerciseName);
-            if (!exercise.actif) {
-              const inactive = document.createElement('span');
-              inactive.className = 'library-type';
-              inactive.textContent = 'Inactif';
-              exerciseRow.append(inactive);
-            }
-            if (exercise.force) {
-              const forced = document.createElement('span');
-              forced.className = 'library-type library-forced';
-              forced.textContent = 'Forcé';
-              exerciseRow.append(forced);
-            }
-            exerciseRow.append(
-              createButton('Modifier', () => openExerciseEditor(exercise, node, nodes.filter((item) => item.niveau === 3))),
-              createButton(exercise.actif ? 'Désactiver' : 'Activer', async () => {
+      if (familyExercises.length > 0) {
+        const exerciseList = document.createElement('ul');
+        exerciseList.id = contentId;
+        exerciseList.className = 'library-exercises';
+        exerciseList.hidden = !expanded;
+        for (const exercise of familyExercises) {
+          const exerciseItem = document.createElement('li');
+          const exerciseRow = document.createElement('div');
+          exerciseRow.className = 'library-row library-exercise-row';
+          const exerciseName = document.createElement('span');
+          exerciseName.className = 'library-exercise-name';
+          exerciseName.textContent = `${exercise.nom} · ${exercise.duree} min`;
+          exerciseRow.append(exerciseName);
+          if (!exercise.actif) {
+            const inactive = document.createElement('span');
+            inactive.className = 'library-type';
+            inactive.textContent = 'Inactif';
+            exerciseRow.append(inactive);
+          }
+          if (exercise.force) {
+            const forced = document.createElement('span');
+            forced.className = 'library-type library-forced';
+            forced.textContent = 'Forcé';
+            exerciseRow.append(forced);
+          }
+          exerciseRow.append(
+            createIconButton('✎', `Modifier ${exercise.nom}`,
+              () => openExerciseEditor(exercise, node, nodes.filter((item) => item.niveau === 3))),
+            createIconButton(exercise.actif ? '◌' : '✓',
+              exercise.actif ? `Désactiver ${exercise.nom}` : `Activer ${exercise.nom}`, async () => {
                 const disabling = exercise.actif;
                 await dataStore.save('exercices', {
                   ...exercise,
@@ -425,7 +481,8 @@ export async function render() {
                 });
                 await renderContent();
               }),
-              createButton(exercise.force ? 'Retirer le forçage' : 'Forcer', async () => {
+            createIconButton(exercise.force ? '!' : '↗',
+              exercise.force ? `Retirer le forçage de ${exercise.nom}` : `Forcer ${exercise.nom}`, async () => {
                 const now = new Date().toISOString();
                 await dataStore.save('exercices', {
                   ...exercise,
@@ -435,29 +492,29 @@ export async function render() {
                 });
                 await renderContent();
               }),
-              createButton('Supprimer', async () => {
-                if (!window.confirm(`Supprimer logiquement l’exercice « ${exercise.nom} » ?`)) return;
-                await dataStore.save('exercices', {
-                  ...exercise,
-                  supprime: true,
-                  force: false,
-                  forceDepuis: '',
-                  dateModif: new Date().toISOString()
-                });
-                await renderContent();
-              }, 'library-button-danger')
-            );
-            exerciseItem.append(exerciseRow);
-            exerciseList.append(exerciseItem);
-          }
-          item.append(exerciseList);
+            createIconButton('×', `Supprimer ${exercise.nom}`, async () => {
+              if (!window.confirm(`Supprimer logiquement l’exercice « ${exercise.nom} » ?`)) return;
+              await dataStore.save('exercices', {
+                ...exercise,
+                supprime: true,
+                force: false,
+                forceDepuis: '',
+                dateModif: new Date().toISOString()
+              });
+              await renderContent();
+            }, 'library-button-danger')
+          );
+          exerciseItem.append(exerciseRow);
+          exerciseList.append(exerciseItem);
         }
+        item.append(exerciseList);
       }
 
-      const children = childrenByParent.get(node.id) ?? [];
       if (children.length > 0) {
         const childList = document.createElement('ul');
         childList.className = 'library-tree-children';
+        childList.id = contentId;
+        childList.hidden = !expanded;
         for (const child of children) appendNode(childList, child);
         item.append(childList);
       }
@@ -487,7 +544,7 @@ export async function render() {
     for (const piece of [...pieces].sort((a, b) => a.titre.localeCompare(b.titre, 'fr'))) {
       const item = document.createElement('li');
       const row = document.createElement('div');
-      row.className = 'library-row';
+      row.className = 'library-row library-piece-row';
       const details = document.createElement('div');
       details.className = 'library-piece-details';
       const title = document.createElement('strong');
@@ -504,8 +561,9 @@ export async function render() {
         row.append(forced);
       }
       row.append(
-        createButton('Modifier', () => openPieceEditor(piece)),
-        createButton(piece.force ? 'Retirer le forçage' : 'Forcer', async () => {
+        createIconButton('✎', `Modifier ${piece.titre}`, () => openPieceEditor(piece)),
+        createIconButton(piece.force ? '!' : '↗',
+          piece.force ? `Retirer le forçage de ${piece.titre}` : `Forcer ${piece.titre}`, async () => {
           const now = new Date().toISOString();
           await dataStore.save('morceaux', {
             ...piece,
@@ -515,7 +573,7 @@ export async function render() {
           });
           await renderContent();
         }),
-        createButton('Supprimer', async () => {
+        createIconButton('×', `Supprimer ${piece.titre}`, async () => {
           if (!window.confirm(`Supprimer logiquement « ${piece.titre} » ?`)) return;
           await dataStore.save('morceaux', {
             ...piece,
