@@ -3,14 +3,18 @@ import { dataStore } from './database.js';
 
 const INITIAL_CATEGORIES = ['Échauffement', 'Technique', 'Répertoire'];
 
+function normalizeCategoryName(name) {
+  return name.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLocaleLowerCase('fr');
+}
+
 export async function ensureInitialCategories({ store = dataStore, now = new Date() } = {}) {
   const nodes = await store.getAll('noeuds');
   const knownNames = new Set(nodes
     .filter((node) => node.parentId === null)
-    .map((node) => node.nom.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLocaleLowerCase('fr')));
+    .map((node) => normalizeCategoryName(node.nom)));
   const createdAt = now.toISOString();
   const missing = INITIAL_CATEGORIES
-    .filter((name) => !knownNames.has(name.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLocaleLowerCase('fr')))
+    .filter((name) => !knownNames.has(normalizeCategoryName(name)))
     .map((nom, ordre) => ({
       id: createUuid(),
       nom,
@@ -24,6 +28,36 @@ export async function ensureInitialCategories({ store = dataStore, now = new Dat
 
   if (missing.length > 0) {
     await store.saveMany('noeuds', missing);
+  }
+
+  const configuration = await store.getConfiguration();
+  if (configuration) {
+    const activeRoots = [...nodes, ...missing]
+      .filter((node) => node.parentId === null && !node.supprime);
+    const defaults = {
+      echauffement: 'Échauffement',
+      exercices: 'Technique',
+      repertoire: 'Répertoire'
+    };
+    const categoriesParPartie = { ...configuration.categoriesParPartie };
+    for (const [part, name] of Object.entries(defaults)) {
+      const currentId = categoriesParPartie[part];
+      const currentCategoryExists = activeRoots.some((node) => node.id === currentId);
+      if (!currentCategoryExists) {
+        categoriesParPartie[part] = activeRoots
+          .find((node) => normalizeCategoryName(node.nom) === normalizeCategoryName(name))?.id ?? null;
+      }
+    }
+
+    const mappingChanged = Object.keys(defaults).some((part) =>
+      categoriesParPartie[part] !== configuration.categoriesParPartie?.[part]);
+    if (mappingChanged) {
+      await store.save('configuration', {
+        ...configuration,
+        categoriesParPartie,
+        dateModif: createdAt
+      });
+    }
   }
   return missing;
 }

@@ -181,6 +181,16 @@ function validateConfiguration(record) {
     assert(sum === duration, `Les parts de la durée ${duration} doivent totaliser ${duration} minutes.`);
   }
 
+  if (record.categoriesParPartie !== undefined) {
+    assert(record.categoriesParPartie && typeof record.categoriesParPartie === 'object',
+      'configuration.categoriesParPartie est invalide.');
+    for (const part of ['echauffement', 'exercices', 'repertoire']) {
+      const categoryId = record.categoriesParPartie[part];
+      assert(categoryId === null || isUuid(categoryId),
+        `configuration.categoriesParPartie.${part} doit être un UUID v4 ou null.`);
+    }
+  }
+
   assertNumber(record.plafondFamille, 'configuration.plafondFamille', { minimum: 1 });
   assertNumber(record.tolerance, 'configuration.tolerance');
 

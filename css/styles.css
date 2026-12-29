@@ -391,6 +391,165 @@ body {
   font-size: 0.98rem;
 }
 
+.generation-form,
+.adjustment-controls,
+.adjustment-footer,
+.adjustment-add-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.55rem;
+}
+
+.generation-form {
+  margin: 1.5rem 0 1rem;
+}
+
+.generation-form .library-field {
+  flex: 1 1 10rem;
+}
+
+.generation-help {
+  margin: 1rem 0;
+  padding: 0.75rem 1rem;
+  border-left: 0.25rem solid var(--green);
+  background: #fff;
+}
+
+.generation-help p {
+  margin: 0.35rem 0;
+  font-size: 0.95rem;
+}
+
+.adjustment-total {
+  display: grid;
+  gap: 0.25rem;
+  margin: 1rem 0 1.5rem;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  background: #fff;
+}
+
+.adjustment-total strong {
+  font-size: 1.2rem;
+}
+
+.adjustment-part {
+  margin: 1.5rem 0;
+}
+
+.adjustment-part-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.adjustment-part-heading h2 {
+  margin: 0;
+  font-size: 1.35rem;
+}
+
+.adjustment-part-heading > span {
+  color: var(--muted);
+  font-weight: 650;
+}
+
+.adjustment-list {
+  display: grid;
+  gap: 0.65rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.adjustment-sequence {
+  padding: 0.85rem;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  background: #fff;
+}
+
+.adjustment-sequence-heading,
+.adjustment-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.adjustment-sequence-title {
+  flex: 1 1 12rem;
+  font-size: 1.05rem;
+  overflow-wrap: anywhere;
+}
+
+.adjustment-sequence-detail,
+.adjustment-feedback {
+  margin: 0.4rem 0;
+  font-size: 0.9rem !important;
+}
+
+.adjustment-feedback {
+  color: var(--muted);
+}
+
+.adjustment-controls {
+  margin: 0.65rem 0;
+}
+
+.adjustment-duration {
+  flex: 0 0 7rem;
+}
+
+.adjustment-duration input {
+  width: 100%;
+}
+
+.adjustment-controls .library-button,
+.adjustment-actions .library-button,
+.adjustment-footer .library-button {
+  min-height: 2.75rem;
+}
+
+.adjustment-actions {
+  margin-top: 0.65rem;
+}
+
+.adjustment-add-heading {
+  margin: 1rem 0 0.5rem;
+  font-size: 1rem;
+}
+
+.adjustment-add-row {
+  align-items: stretch;
+}
+
+.adjustment-select {
+  flex: 1 1 14rem;
+  min-width: 0;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid #87958d;
+  border-radius: 0.55rem;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+}
+
+.adjustment-select:focus-visible {
+  outline: 3px solid #b66b19;
+  outline-offset: 2px;
+}
+
+.adjustment-footer {
+  justify-content: space-between;
+  margin: 2rem 0 1rem;
+}
+
 @media (min-width: 700px) {
   .app-main {
     padding-top: 3.5rem;

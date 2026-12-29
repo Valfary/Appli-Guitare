@@ -157,6 +157,7 @@ async function start() {
   const cachePreparation = prepareServiceWorker().catch((error) => {
     console.error('La préparation du fonctionnement hors ligne a échoué.', error);
   });
+  await cachePreparation;
   const loadedScreens = await Promise.all(tabs.map(async (tab) => {
     const module = await import(`./ui/${tab.id}.js`);
     return [tab.id, module];
@@ -176,7 +177,6 @@ async function start() {
       updateDataInitializationStatus(`Base locale indisponible : ${error.message}`);
     });
 
-  await cachePreparation;
   await refreshVisibleVersion();
 
   if ('serviceWorker' in navigator) {

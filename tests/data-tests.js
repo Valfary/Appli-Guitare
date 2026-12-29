@@ -191,6 +191,8 @@ await test('refuse un fichier JSON illisible sans modifier la base', async () =>
 await test('expose une configuration par défaut valide', async () => {
   const defaultConfig = createDefaultConfiguration();
   assert(defaultConfig.parts[20].echauffement === 5, 'La configuration par défaut est incomplète.');
+  assert(defaultConfig.categoriesParPartie.echauffement === null,
+    'La configuration doit prévoir le rattachement des catégories aux parties.');
   assert(defaultConfig.supprime === false, 'La configuration doit être active.');
 });
 
@@ -202,6 +204,14 @@ await test('crée les trois catégories principales une seule fois', async () =>
   assert(repeated.length === 0, 'Un second démarrage ne doit pas créer de doublons.');
   assert(roots.map((node) => node.nom).sort().join('|') === ['Échauffement', 'Répertoire', 'Technique'].sort().join('|'),
     'Les catégories initiales sont incorrectes.');
+  const configuration = await store.getConfiguration();
+  assert(configuration.categoriesParPartie.echauffement
+    === roots.find((node) => node.nom === 'Échauffement').id
+    && configuration.categoriesParPartie.exercices
+      === roots.find((node) => node.nom === 'Technique').id
+    && configuration.categoriesParPartie.repertoire
+      === roots.find((node) => node.nom === 'Répertoire').id,
+  'La configuration doit mémoriser les catégories associées aux parties.');
 });
 
 await test('fusionne une bibliothèque sans importer les sessions ni la configuration', async () => {

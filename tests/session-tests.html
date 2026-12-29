@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#17251f">
+    <title>Tests du moteur de session</title>
+    <style>
+      body { max-width: 48rem; margin: 2rem auto; padding: 0 1rem; font: 1rem/1.5 system-ui, sans-serif; color: #17251f; }
+      li { margin: 0.4rem 0; }
+      .ok { color: #17663b; }
+      .error { color: #a32121; }
+      #summary { font-weight: 700; }
+    </style>
+    <script type="module" src="./session-tests.js"></script>
+  </head>
+  <body>
+    <h1>Tests du moteur de session</h1>
+    <p>Jeux de données déterministes ; aucune base de l’application n’est modifiée.</p>
+    <p id="summary" aria-live="polite">Tests en cours…</p>
+    <ol id="results"></ol>
+  </body>
+</html>

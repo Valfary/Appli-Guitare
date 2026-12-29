@@ -18,6 +18,11 @@ export function createDefaultConfiguration(dateModif = new Date().toISOString())
       60: { echauffement: 10, exercices: 20, repertoire: 30 },
       90: { echauffement: 10, exercices: 30, repertoire: 50 }
     },
+    categoriesParPartie: {
+      echauffement: null,
+      exercices: null,
+      repertoire: null
+    },
     plafondFamille: 10,
     tolerance: 1,
     facteursNotation: {

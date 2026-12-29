@@ -50,6 +50,14 @@ L’onglet **Bibliothèque** crée au premier démarrage les catégories Échauf
 
 Pour charger une bibliothèque préparée, sélectionnez **Importer une bibliothèque JSON**. Le fichier doit suivre le format d’export complet décrit à la section 8 du cahier des charges. L’application montre un aperçu et n’effectue la fusion qu’après confirmation. Cette action ne touche qu’aux catégories, familles, exercices et morceaux ; les sessions et réglages locaux restent inchangés. La fusion respecte les identifiants, les dates de modification et les suppressions logiques. Aucun catalogue d’exercices n’est fourni avec l’application.
 
+## Générer et ajuster une séance (étape 4)
+
+Dans **Générer**, choisissez une durée configurée puis appuyez sur **Générer**. L’application utilise les exercices actifs et les morceaux en cours ou forcés ; si aucun morceau n’est disponible, sa durée est redistribuée aux exercices. La séance peut ensuite être réordonnée, modifiée, complétée ou réduite dans **Ajuster la séance**. Les modifications restent un brouillon et ne sont pas enregistrées. Le bouton **Commencer** indique que le déroulé sera ajouté à l’étape 5. Les actions de forçage modifient toutefois l’élément correspondant de la bibliothèque pour les séances suivantes.
+
+Pour vérifier l’interface, ajoutez plusieurs exercices actifs dans les catégories Échauffement et Technique, ainsi qu’un morceau en cours, puis générez et ajustez une séance. Si la bibliothèque ne contient pas assez d’éléments, l’écran affiche un avertissement et les parts restent sous leur cible. Vérifiez qu’un forçage est conservé dans la bibliothèque, tandis que le brouillon de séance n’est pas enregistré.
+
+Pour vérifier le moteur sans toucher aux données de l’application, lancez le serveur local puis ouvrez `http://localhost:8000/tests/session-tests.html`. La page affiche les tests de génération, de forçage, de plafond familial, de répertoire et d’ajustement.
+
 ## Forcer une mise à jour
 
 Après avoir publié vos modifications, augmentez `CACHE_VERSION` dans `sw.js` (par exemple de `1.0.0` à `1.0.1`), puis publiez le fichier. Le service worker installe le nouveau cache et prend la relève automatiquement ; rechargez l’application si elle était déjà ouverte. Le numéro actif est visible dans **Réglages**.
