@@ -125,13 +125,22 @@ await test('ignore un réglage désactivé pour le tirage normal', () => {
 
 await test('applique la pondération à la sélection en cascade', () => {
   const data = library([
-    exercise('rare-choice', 'family-a', 3),
-    exercise('frequent-choice', 'family-b', 3)
+    exercise('rare-1', 'family-a', 3),
+    exercise('rare-2', 'family-a', 3),
+    exercise('rare-3', 'family-a', 3),
+    exercise('frequent-1', 'family-b', 3),
+    exercise('frequent-2', 'family-b', 3),
+    exercise('frequent-3', 'family-b', 3)
   ], [], [{ id: 'family-a', reglage: 'rare' }]);
-  const session = genererSession(20, data, {}, configuration, { random: () => 0.9 });
-  const firstExercise = session.sequences.find((sequence) => sequence.type === 'exercice');
-  assert(firstExercise?.exerciceId === 'frequent-choice',
-    'Le réglage fréquent doit peser davantage que le réglage de base.');
+  const session = genererSession(20, data, {}, configuration, { random: () => 0 });
+  const minutesByFamily = new Map();
+  for (const sequence of session.sequences.filter((item) => item.type === 'exercice')) {
+    const exerciseRecord = data.exercices.find((item) => item.id === sequence.exerciceId);
+    minutesByFamily.set(exerciseRecord.familleId,
+      (minutesByFamily.get(exerciseRecord.familleId) ?? 0) + sequence.dureePrevue);
+  }
+  assert(minutesByFamily.get('family-b') > minutesByFamily.get('family-a'),
+    'Le réglage fréquent doit recevoir plus de budget que le réglage rare.');
 });
 
 await test('place d’abord les exercices forcés les plus anciens malgré la pondération désactivée', () => {
@@ -160,8 +169,94 @@ await test('respecte l’ancienneté des forçages entre échauffement et techni
   const forced = session.sequences
     .filter((sequence) => sequence.type === 'exercice' && sequence.force)
     .map((sequence) => sequence.exerciceId);
-  assert(forced.join('|') === 'tech-old|warm-new|tech-new',
-    'Les forçages doivent suivre l’ordre chronologique plutôt que la partie.');
+  assert(forced.length === 3 && new Set(forced).size === 3,
+    'Les forçages disponibles dans les budgets des deux parties doivent être réservés.');
+  assert(session.sequences.find((sequence) => sequence.force)?.exerciceId === 'warm-new',
+    'Les séquences doivent ensuite être regroupées par partie.');
+});
+
+await test('regroupe les exercices par famille et les familles par sous-catégorie', () => {
+  const data = library([
+    exercise('family-a-1', 'family-a', 2),
+    exercise('family-a-2', 'family-a', 3),
+    exercise('family-b-1', 'family-b', 3),
+    exercise('family-c-1', 'family-c', 2),
+    exercise('family-c-2', 'family-c', 2)
+  ]);
+  data.noeuds.push({
+    id: 'tech-sub-2',
+    nom: 'Autre sous-catégorie',
+    parentId: 'tech',
+    niveau: 2,
+    reglage: 'herite',
+    ordre: 1,
+    dateModif: '2026-01-01T00:00:00.000Z',
+    supprime: false
+  }, {
+    id: 'family-c',
+    nom: 'Famille C',
+    parentId: 'tech-sub-2',
+    niveau: 3,
+    reglage: 'herite',
+    ordre: 0,
+    dateModif: '2026-01-01T00:00:00.000Z',
+    supprime: false
+  });
+  const session = genererSession(30, data, {}, configuration, { random: () => 0 });
+  const selected = session.sequences.filter((sequence) =>
+    sequence.type === 'exercice' && sequence.partie === 'exercices');
+  const familyIds = selected.map((sequence) =>
+    data.exercices.find((exerciseRecord) => exerciseRecord.id === sequence.exerciceId).familleId);
+  const subcategoryIds = familyIds.map((familyId) =>
+    data.noeuds.find((node) => node.id === familyId).parentId);
+  const countRuns = (items) => items.filter((item, index) => index === 0 || item !== items[index - 1]).length;
+  assert(countRuns(familyIds) === new Set(familyIds).size,
+    'Les exercices d’une même famille ne doivent pas être séparés.');
+  assert(countRuns(subcategoryIds) === new Set(subcategoryIds).size,
+    'Les familles d’une même sous-catégorie ne doivent pas être séparées.');
+});
+
+await test('répartit le budget entre sous-catégories selon leurs coefficients', () => {
+  const data = library([
+    exercise('rare-a1', 'family-a', 3),
+    exercise('rare-a2', 'family-a', 3),
+    exercise('rare-a3', 'family-a', 3),
+    exercise('rare-b1', 'family-b', 3),
+    exercise('rare-b2', 'family-b', 3),
+    exercise('rare-b3', 'family-b', 3),
+    exercise('frequent-c1', 'family-c', 3),
+    exercise('frequent-c2', 'family-c', 3),
+    exercise('frequent-c3', 'family-c', 3)
+  ], [], [{ id: 'tech-sub', reglage: 'rare' }]);
+  data.noeuds.push({
+    id: 'tech-sub-2',
+    nom: 'Sous-catégorie fréquente',
+    parentId: 'tech',
+    niveau: 2,
+    reglage: 'frequent',
+    ordre: 1,
+    dateModif: '2026-01-01T00:00:00.000Z',
+    supprime: false
+  }, {
+    id: 'family-c',
+    nom: 'Famille C',
+    parentId: 'tech-sub-2',
+    niveau: 3,
+    reglage: 'herite',
+    ordre: 0,
+    dateModif: '2026-01-01T00:00:00.000Z',
+    supprime: false
+  });
+  const session = genererSession(20, data, {}, configuration, { random: () => 0 });
+  const minutesBySubcategory = new Map();
+  for (const sequence of session.sequences.filter((item) => item.type === 'exercice')) {
+    const exerciseRecord = data.exercices.find((item) => item.id === sequence.exerciceId);
+    const family = data.noeuds.find((node) => node.id === exerciseRecord.familleId);
+    minutesBySubcategory.set(family.parentId,
+      (minutesBySubcategory.get(family.parentId) ?? 0) + sequence.dureePrevue);
+  }
+  assert(minutesBySubcategory.get('tech-sub-2') > minutesBySubcategory.get('tech-sub'),
+    'La sous-catégorie fréquente doit recevoir plus de budget que la sous-catégorie rare.');
 });
 
 await test('refuse de forcer un exercice dont le chemin ne mène pas à une famille valide', () => {
@@ -220,6 +315,14 @@ await test('priorise le morceau manuel et départage par le passage le plus anci
   const selectedPiece = session.sequences.find((sequence) => sequence.type === 'morceau');
   assert(selectedPiece?.morceauId === 'priority-high-never',
     'La priorité ou le départage par ancienneté n’est pas appliqué.');
+});
+
+await test('limite chaque bloc de morceau à 30 minutes', () => {
+  const data = library([], [piece('long-repertoire', 1)]);
+  const session = genererSession(90, data, {}, configuration, { random: () => 0 });
+  const repertoire = session.sequences.filter((sequence) => sequence.type === 'morceau');
+  assert(repertoire.length === 1 && repertoire[0].dureePrevue === 30,
+    'Un morceau ne doit pas recevoir un bloc supérieur à 30 minutes.');
 });
 
 await test('place les morceaux forcés par ancienneté et laisse les autres forcés en attente', () => {
@@ -324,9 +427,9 @@ await test('ajoute manuellement un exercice actif et un morceau dans le brouillo
   const withExercise = addExercise(emptyDraft, data.exercices[0], data, configuration);
   assert(withExercise.sequences.some((sequence) => sequence.exerciceId === 'manual-exercise'),
     'L’exercice n’a pas été ajouté au brouillon.');
-  const withPiece = addPiece(emptyDraft, piece('manual-piece', 2), 12);
+  const withPiece = addPiece(emptyDraft, piece('manual-piece', 2), 35);
   const addedPiece = withPiece.sequences.find((sequence) => sequence.type === 'morceau');
-  assert(addedPiece?.dureePrevue === 10, 'Un bloc de morceau doit être limité à 10 minutes.');
+  assert(addedPiece?.dureePrevue === 30, 'Un bloc de morceau ajouté manuellement doit être limité à 30 minutes.');
 });
 
 summary.textContent = `${passed} test(s) réussi(s), ${failed} échec(s).`;

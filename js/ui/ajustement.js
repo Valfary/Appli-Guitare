@@ -274,7 +274,7 @@ export function render({ session: initialSession, library, history, configuratio
         if (!piece) return;
         const remaining = session.parts.repertoire.cible - session.parts.repertoire.total;
         try {
-          update(addPiece(session, piece, Math.min(10, Math.max(1, remaining || 10))));
+          update(addPiece(session, piece, Math.min(30, Math.max(1, remaining || 30))));
         } catch (error) {
           showError(error);
         }

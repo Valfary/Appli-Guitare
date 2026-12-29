@@ -1,5 +1,5 @@
 const PART_ORDER = ['echauffement', 'exercices', 'repertoire'];
-const MAX_PIECE_BLOCK_MINUTES = 10;
+const MAX_PIECE_BLOCK_MINUTES = 30;
 
 function isActive(record) {
   return record && !record.supprime;
@@ -143,36 +143,263 @@ function makePieceSequence(piece, duration, forced) {
   };
 }
 
-function selectExerciseForPart(part, candidates, tree, configuration, familyMinutes, usedExerciseIds, remaining, random) {
-  const eligible = candidates.filter((exercise) => {
-    if (usedExerciseIds.has(exercise.id) || exercise.duree > remaining) return false;
-    const family = tree.get(exercise.familleId);
-    return family && (familyMinutes.get(family.id) ?? 0) + exercise.duree <= configuration.plafondFamille;
+function maxSelectableMinutes(exercises, budget) {
+  const possibleTotals = new Set([0]);
+  for (const exercise of exercises) {
+    for (const total of [...possibleTotals]) {
+      if (total + exercise.duree <= budget) {
+        possibleTotals.add(total + exercise.duree);
+      }
+    }
+  }
+  return Math.max(...possibleTotals);
+}
+
+function allocateProportionally(groups, budget, weightFor, capacityFor, minimumFor) {
+  const allocations = new Map(groups.map((group) => [group, 0]));
+  let remaining = Math.max(0, Math.floor(budget));
+
+  while (remaining > 0) {
+    const active = groups
+      .map((group) => ({
+        group,
+        weight: weightFor(group),
+        capacity: capacityFor(group) - allocations.get(group),
+        minimum: minimumFor(group)
+      }))
+      .filter((entry) => entry.weight > 0 && entry.capacity >= entry.minimum);
+    if (active.length === 0) break;
+
+    const totalWeight = active.reduce((sum, entry) => sum + entry.weight, 0);
+    const shares = active.map((entry) => ({
+      ...entry,
+      share: remaining * entry.weight / totalWeight
+    }));
+    const recipients = shares.filter((entry) =>
+      entry.share >= entry.minimum && entry.capacity >= entry.minimum);
+
+    if (recipients.length === 0) {
+      const smallestShare = shares
+        .filter((entry) => entry.minimum <= remaining && entry.capacity >= entry.minimum)
+        .sort((a, b) => (b.share / b.minimum) - (a.share / a.minimum))[0];
+      if (!smallestShare) break;
+      allocations.set(smallestShare.group,
+        allocations.get(smallestShare.group) + smallestShare.minimum);
+      remaining -= smallestShare.minimum;
+      continue;
+    }
+
+    let assigned = 0;
+    const fractional = [];
+    for (const entry of recipients) {
+      const wholeShare = Math.floor(entry.share);
+      const amount = Math.min(entry.capacity, wholeShare);
+      if (amount < entry.minimum) continue;
+      allocations.set(entry.group, allocations.get(entry.group) + amount);
+      assigned += amount;
+      fractional.push({
+        group: entry.group,
+        fraction: entry.share - wholeShare,
+        capacity: entry.capacity - amount
+      });
+    }
+    remaining -= assigned;
+    const additionalRecipients = shares
+      .filter((entry) => !recipients.includes(entry))
+      .filter((entry) => entry.capacity >= entry.minimum && entry.minimum <= remaining)
+      .sort((a, b) => (b.share / b.minimum) - (a.share / a.minimum));
+    for (const entry of additionalRecipients) {
+      if (entry.minimum > remaining) continue;
+      allocations.set(entry.group, allocations.get(entry.group) + entry.minimum);
+      remaining -= entry.minimum;
+    }
+    fractional.sort((a, b) => b.fraction - a.fraction);
+    for (const entry of fractional) {
+      if (remaining === 0) break;
+      if (entry.capacity > 0) {
+        allocations.set(entry.group, allocations.get(entry.group) + 1);
+        entry.capacity -= 1;
+        remaining -= 1;
+      }
+    }
+    if (assigned === 0 && fractional.length === 0) break;
+  }
+
+  return allocations;
+}
+
+function buildFamilyGroups(part, candidates, tree, configuration, familyMinutes, usedExerciseIds) {
+  const exercisesByFamily = new Map();
+  for (const exercise of candidates) {
+    if (usedExerciseIds.has(exercise.id)
+      || getExercisePart(exercise.familleId, [...tree.values()], configuration) !== part) {
+      continue;
+    }
+    const exercises = exercisesByFamily.get(exercise.familleId) ?? [];
+    exercises.push(exercise);
+    exercisesByFamily.set(exercise.familleId, exercises);
+  }
+
+  const groups = [];
+  for (const [familyId, exercises] of exercisesByFamily) {
+    const family = tree.get(familyId);
+    const remainingCap = Math.max(
+      0,
+      configuration.plafondFamille - (familyMinutes.get(familyId) ?? 0)
+    );
+    const capacity = maxSelectableMinutes(exercises, remainingCap);
+    if (capacity === 0) continue;
+    groups.push({
+      familyId,
+      subcategoryId: family.parentId,
+      exercises,
+      capacity,
+      minimum: Math.min(...exercises.map((exercise) => exercise.duree)),
+      familyWeight: coefficientFor(familyId, tree, configuration),
+      subcategoryWeight: coefficientFor(family.parentId, tree, configuration)
+    });
+  }
+  return groups;
+}
+
+function fillExerciseBudget(part, budget, candidates, tree, configuration, familyMinutes, usedExerciseIds, random) {
+  const selected = [];
+  const localFamilyMinutes = new Map(familyMinutes);
+  const localUsedExerciseIds = new Set(usedExerciseIds);
+  let remaining = Math.max(0, Math.floor(budget));
+
+  while (remaining > 0) {
+    const familyGroups = buildFamilyGroups(
+      part, candidates, tree, configuration, localFamilyMinutes, localUsedExerciseIds
+    );
+    const subcategoryGroups = new Map();
+    for (const family of familyGroups) {
+      const subcategory = subcategoryGroups.get(family.subcategoryId) ?? {
+        id: family.subcategoryId,
+        weight: family.subcategoryWeight,
+        families: []
+      };
+      subcategory.families.push(family);
+      subcategoryGroups.set(family.subcategoryId, subcategory);
+    }
+    const subcategories = [...subcategoryGroups.values()].map((subcategory) => ({
+      ...subcategory,
+      capacity: subcategory.families.reduce((sum, family) => sum + family.capacity, 0),
+      minimum: Math.min(...subcategory.families.map((family) => family.minimum))
+    }));
+    if (subcategories.length === 0) break;
+
+    const subcategoryBudgets = allocateProportionally(
+      subcategories,
+      remaining,
+      (subcategory) => subcategory.weight,
+      (subcategory) => subcategory.capacity,
+      (subcategory) => subcategory.minimum
+    );
+    let passMinutes = 0;
+
+    for (const subcategory of subcategories) {
+      const subcategoryBudget = subcategoryBudgets.get(subcategory) ?? 0;
+      if (subcategoryBudget === 0) continue;
+      const familyBudgets = allocateProportionally(
+        subcategory.families,
+        subcategoryBudget,
+        (family) => family.familyWeight,
+        (family) => family.capacity,
+        (family) => family.minimum
+      );
+
+      for (const family of subcategory.families) {
+        let familyBudget = familyBudgets.get(family) ?? 0;
+        while (familyBudget > 0 && remaining > 0) {
+          const familyCapacity = Math.max(
+            0,
+            configuration.plafondFamille - (localFamilyMinutes.get(family.familyId) ?? 0)
+          );
+          const exercise = chooseWeighted(
+            family.exercises.filter((item) =>
+              !localUsedExerciseIds.has(item.id)
+              && item.duree <= familyBudget
+              && item.duree <= familyCapacity
+              && item.duree <= remaining),
+            () => family.familyWeight,
+            random
+          );
+          if (!exercise) break;
+          selected.push(makeExerciseSequence(
+            exercise, tree.get(family.familyId), part, false
+          ));
+          localUsedExerciseIds.add(exercise.id);
+          localFamilyMinutes.set(
+            family.familyId,
+            (localFamilyMinutes.get(family.familyId) ?? 0) + exercise.duree
+          );
+          familyBudget -= exercise.duree;
+          remaining -= exercise.duree;
+          passMinutes += exercise.duree;
+        }
+      }
+    }
+    if (passMinutes === 0) break;
+  }
+
+  return selected;
+}
+
+function groupExerciseSequences(sequences, library, tree) {
+  const exercisesById = new Map(library.exercices.map((exercise) => [exercise.id, exercise]));
+  const ordered = [];
+  function groupSortKey(items) {
+    const forcedDates = items
+      .filter((sequence) => sequence.force)
+      .map((sequence) => Date.parse(exercisesById.get(sequence.exerciceId).forceDepuis) || 0);
+    return {
+      forcedDate: forcedDates.length ? Math.min(...forcedDates) : Number.POSITIVE_INFINITY,
+      duration: items.reduce((sum, sequence) => sum + sequence.dureePrevue, 0)
+    };
+  }
+
+  for (const part of ['echauffement', 'exercices']) {
+    const subcategories = new Map();
+    for (const sequence of sequences.filter((item) => item.type === 'exercice' && item.partie === part)) {
+      const exercise = exercisesById.get(sequence.exerciceId);
+      const family = tree.get(exercise.familleId);
+      const subcategory = subcategories.get(family.parentId) ?? new Map();
+      const familySequences = subcategory.get(family.id) ?? [];
+      familySequences.push(sequence);
+      subcategory.set(family.id, familySequences);
+      subcategories.set(family.parentId, subcategory);
+    }
+    const orderedSubcategories = [...subcategories.values()]
+      .map((families) => ({
+        families,
+        sequences: [...families.values()].flat()
+      }))
+      .sort((a, b) => {
+        const keyA = groupSortKey(a.sequences);
+        const keyB = groupSortKey(b.sequences);
+        return keyA.forcedDate - keyB.forcedDate || keyB.duration - keyA.duration;
+      });
+    for (const { families } of orderedSubcategories) {
+      const orderedFamilies = [...families.values()].sort((a, b) => {
+        const keyA = groupSortKey(a);
+        const keyB = groupSortKey(b);
+        return keyA.forcedDate - keyB.forcedDate || keyB.duration - keyA.duration;
+      });
+      for (const familySequences of orderedFamilies) {
+        const forced = familySequences.filter((sequence) => sequence.force)
+          .sort((a, b) => (Date.parse(
+            exercisesById.get(a.exerciceId).forceDepuis
+          ) || 0) - (Date.parse(exercisesById.get(b.exerciceId).forceDepuis) || 0));
+        ordered.push(...forced, ...familySequences.filter((sequence) => !sequence.force));
+      }
+    }
+  }
+  ordered.push(...sequences.filter((sequence) => sequence.type === 'morceau'));
+  ordered.forEach((sequence, index) => {
+    sequence.ordre = index;
   });
-  const partCandidates = eligible.filter((exercise) =>
-    getExercisePart(exercise.familleId, [...tree.values()], configuration) === part);
-  if (partCandidates.length === 0) return undefined;
-
-  const rootIds = [...new Set(partCandidates.map((exercise) => getPath(exercise.familleId, tree)[0]?.id).filter(Boolean))];
-  const rootId = chooseWeighted(rootIds, (id) => coefficientFor(id, tree, configuration), random);
-  if (!rootId) return undefined;
-
-  const rootCandidates = partCandidates.filter((exercise) => getPath(exercise.familleId, tree)[0]?.id === rootId);
-  const subcategoryIds = [...new Set(rootCandidates.map((exercise) => tree.get(exercise.familleId)?.parentId).filter(Boolean))];
-  const subcategoryId = chooseWeighted(subcategoryIds, (id) => coefficientFor(id, tree, configuration), random);
-  if (!subcategoryId) return undefined;
-
-  const subcategoryCandidates = rootCandidates.filter((exercise) =>
-    tree.get(exercise.familleId)?.parentId === subcategoryId);
-  const familyIds = [...new Set(subcategoryCandidates.map((exercise) => exercise.familleId))];
-  const familyId = chooseWeighted(familyIds, (id) => coefficientFor(id, tree, configuration), random);
-  if (!familyId) return undefined;
-
-  return chooseWeighted(
-    subcategoryCandidates.filter((exercise) => exercise.familleId === familyId),
-    (exercise) => coefficientFor(exercise.familleId, tree, configuration),
-    random
-  );
+  return ordered;
 }
 
 function updatePartSummary(parts, part, sequence) {
@@ -261,17 +488,23 @@ export function genererSession(duree, bibliotheque, historique, configuration, {
   }
 
   for (const part of ['echauffement', 'exercices']) {
-    while (parts[part].total < targets[part] + tolerance && total < totalLimit) {
-      const remaining = Math.min(
-        targets[part] + tolerance - parts[part].total,
-        totalLimit - total
-      );
-      const exercise = selectExerciseForPart(
-        part, eligibleExercises, tree, configuration, familyMinutes, usedExerciseIds, remaining, random
-      );
-      if (!exercise) break;
-      add(makeExerciseSequence(exercise, tree.get(exercise.familleId), part, false));
-    }
+    const budget = Math.min(
+      Math.max(0, targets[part] - parts[part].total),
+      totalLimit - total
+    );
+    fillExerciseBudget(
+      part, budget, eligibleExercises, tree, configuration, familyMinutes, usedExerciseIds, random
+    ).forEach(add);
+  }
+
+  for (const part of ['echauffement', 'exercices']) {
+    const budget = Math.min(
+      Math.max(0, targets[part] + tolerance - parts[part].total),
+      totalLimit - total
+    );
+    fillExerciseBudget(
+      part, budget, eligibleExercises, tree, configuration, familyMinutes, usedExerciseIds, random
+    ).forEach(add);
   }
 
   if (targets.repertoire > 0) {
@@ -292,10 +525,11 @@ export function genererSession(duree, bibliotheque, historique, configuration, {
     }
   }
 
+  const orderedSequences = groupExerciseSequences(sequences, bibliotheque, tree);
   return {
     dureeCible: duree,
     dureeTotale: total,
     parts,
-    sequences
+    sequences: orderedSequences
   };
 }

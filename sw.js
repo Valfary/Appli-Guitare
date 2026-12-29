@@ -1,4 +1,4 @@
-const CACHE_VERSION = '1.0.13';
+const CACHE_VERSION = '1.0.16';
 const CACHE_NAME = `guitare-pwa-${CACHE_VERSION}`;
 const PRECACHE_URLS = [
   './',

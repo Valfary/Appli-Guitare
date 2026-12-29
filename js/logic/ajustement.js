@@ -118,7 +118,7 @@ export function addExercise(session, exercise, library, configuration) {
   return recalculate(session, [...session.sequences, sequence]);
 }
 
-export function addPiece(session, piece, duration = 10) {
+export function addPiece(session, piece, duration = 30) {
   if (!piece || piece.supprime) throw new Error('Ce morceau est supprimé ou introuvable.');
   if (session.sequences.some((sequence) => sequence.type === 'morceau' && sequence.morceauId === piece.id)) {
     throw new Error('Ce morceau est déjà dans la séance.');
@@ -126,7 +126,7 @@ export function addPiece(session, piece, duration = 10) {
   if (!Number.isInteger(duration) || duration < 1) {
     throw new RangeError('La durée d’un morceau doit être un nombre entier positif.');
   }
-  const boundedDuration = Math.min(10, duration);
+  const boundedDuration = Math.min(30, duration);
   const sequence = {
     id: `draft-morceau-${piece.id}-repertoire`,
     type: 'morceau',
