@@ -112,6 +112,14 @@ async function showTab(id) {
     return;
   }
 
+  if (displayedTab) {
+    const previousModule = screens.get(displayedTab);
+    await previousModule?.onHide?.();
+    if (sequence !== renderSequence) {
+      return;
+    }
+  }
+
   const screen = await module.render({
     storageStatus,
     cacheVersion: readCacheVersion,

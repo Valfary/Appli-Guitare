@@ -100,6 +100,64 @@ await test('valide les entités et refuse un exercice de plus de cinq minutes', 
   assert((await store.getAll('exercices')).length === 0, 'Une date invalide ne doit pas être enregistrée.');
 });
 
+await test('enregistre une session, ses séquences et le forçage dans une transaction', async () => {
+  const sessionDatabaseName = `${databaseName}-run`;
+  const sessionStore = createDataStore({ databaseName: sessionDatabaseName });
+  await sessionStore.initialize();
+  const timestamp = new Date().toISOString();
+  const session = {
+    id: createUuid(),
+    date: timestamp,
+    statut: 'en_cours',
+    source: 'app',
+    dureeCible: 20,
+    dureeTotale: 0,
+    dateModif: timestamp,
+    supprime: false
+  };
+  const exercise = makeExercise(createUuid(), timestamp);
+  const sequence = {
+    id: createUuid(),
+    sessionId: session.id,
+    type: 'exercice',
+    exerciceId: exercise.id,
+    partie: 'echauffement',
+    ordre: 0,
+    dureePrevue: exercise.duree,
+    dureeReelle: 0,
+    statut: 'a_faire',
+    note: null,
+    commentaire: '',
+    tempoAtteint: null,
+    date: timestamp,
+    dateModif: timestamp,
+    supprime: false
+  };
+  await sessionStore.saveSessionState(session, [sequence], {
+    storeName: 'exercices',
+    record: { ...exercise, force: true, forceDepuis: timestamp }
+  });
+  assert((await sessionStore.getById('sessions', session.id)).statut === 'en_cours',
+    'La session doit être enregistrée en cours.');
+  assert((await sessionStore.getById('sequences', sequence.id)).sessionId === session.id,
+    'La séquence doit être liée à sa session.');
+  assert((await sessionStore.getById('exercices', exercise.id)).force,
+    'Le forçage lié doit être enregistré avec la séquence.');
+
+  const invalidSession = { ...session, id: createUuid() };
+  let rejected = false;
+  try {
+    await sessionStore.saveSessionState(invalidSession, [sequence]);
+  } catch (error) {
+    rejected = error instanceof TypeError && error.message.includes('appartenir');
+  }
+  assert(rejected, 'Une séquence d’une autre session doit être refusée.');
+  assert(!(await sessionStore.getById('sessions', invalidSession.id)),
+    'Une entrée invalide ne doit pas créer de session partielle.');
+  await sessionStore.close();
+  await deleteDatabase(sessionDatabaseName);
+});
+
 await test('exporte un JSON valide avec la date de sauvegarde', async () => {
   const date = new Date();
   const backup = await exportData({ store, now: date });

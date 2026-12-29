@@ -8,6 +8,7 @@ import {
   replaceExercise,
   replacePiece
 } from '../js/logic/ajustement.js';
+import { createSessionRecords, recordSequenceResult } from '../js/logic/deroulement.js';
 import { genererSession } from '../js/logic/session.js';
 
 const results = document.querySelector('#results');
@@ -430,6 +431,128 @@ await test('ajoute manuellement un exercice actif et un morceau dans le brouillo
   const withPiece = addPiece(emptyDraft, piece('manual-piece', 2), 35);
   const addedPiece = withPiece.sequences.find((sequence) => sequence.type === 'morceau');
   assert(addedPiece?.dureePrevue === 30, 'Un bloc de morceau ajouté manuellement doit être limité à 30 minutes.');
+});
+
+await test('prépare des enregistrements persistants à partir du brouillon', () => {
+  let nextId = 0;
+  const timestamp = '2026-03-01T10:00:00.000Z';
+  const records = createSessionRecords({
+    dureeCible: 20,
+    sequences: [{
+      type: 'exercice',
+      exerciceId: 'exercise-1',
+      partie: 'echauffement',
+      dureePrevue: 3
+    }, {
+      type: 'morceau',
+      morceauId: 'piece-1',
+      partie: 'repertoire',
+      dureePrevue: 10
+    }]
+  }, {
+    idFactory: () => `id-${++nextId}`,
+    timestamp
+  });
+  assert(records.session.statut === 'en_cours' && records.session.dureeTotale === 0,
+    'La session doit démarrer en cours avec une durée réelle nulle.');
+  assert(records.sequences.length === 2
+    && records.sequences.every((sequence) => sequence.sessionId === records.session.id
+      && sequence.statut === 'a_faire' && sequence.dateModif === timestamp),
+  'Les séquences doivent être liées à la session et rester à faire.');
+  assert(records.sequences[1].morceauId === 'piece-1'
+    && !Object.prototype.hasOwnProperty.call(records.sequences[1], 'exerciceId'),
+  'Chaque séquence ne doit contenir que la référence de son type.');
+});
+
+await test('enregistre une notation à revoir comme forçage et ne compte pas les séquences passées', () => {
+  const timestamp = '2026-03-01T10:10:00.000Z';
+  const records = createSessionRecords({
+    dureeCible: 20,
+    sequences: [{
+      type: 'exercice',
+      exerciceId: 'review-exercise',
+      partie: 'exercices',
+      dureePrevue: 3
+    }, {
+      type: 'morceau',
+      morceauId: 'skipped-piece',
+      partie: 'repertoire',
+      dureePrevue: 8
+    }]
+  }, {
+    idFactory: (() => {
+      let nextId = 0;
+      return () => `record-${++nextId}`;
+    })(),
+    timestamp
+  });
+  const initialLibrary = library([
+    exercise('review-exercise', 'family-a', 3)
+  ], [piece('skipped-piece', 2)]);
+  const firstUpdate = recordSequenceResult({
+    session: records.session,
+    sequences: records.sequences,
+    sequenceId: records.sequences[0].id,
+    status: 'terminee',
+    result: { dureeReelle: 4, note: 'a_revoir', commentaire: 'À reprendre', tempoAtteint: 60 },
+    library: initialLibrary,
+    timestamp
+  });
+  assert(firstUpdate.session.statut === 'en_cours' && firstUpdate.session.dureeTotale === 4,
+    'Une séquence terminée doit ajouter sa durée réelle sans terminer la session trop tôt.');
+  assert(firstUpdate.relatedRecord.record.force
+    && firstUpdate.relatedRecord.record.forceDepuis === timestamp,
+  'La notation à revoir doit forcer l’élément pour la prochaine session.');
+
+  const finalUpdate = recordSequenceResult({
+    session: firstUpdate.session,
+    sequences: firstUpdate.sequences,
+    sequenceId: records.sequences[1].id,
+    status: 'passee',
+    library: initialLibrary,
+    timestamp
+  });
+  assert(finalUpdate.session.statut === 'realisee' && finalUpdate.session.dureeTotale === 4,
+    'La session se termine après la dernière séquence, sans compter la séquence passée.');
+  assert(finalUpdate.relatedRecord === null,
+    'Passer une séquence ne doit pas modifier son forçage.');
+});
+
+await test('retire le forçage après une séquence terminée sans note à revoir', () => {
+  const timestamp = '2026-03-01T10:20:00.000Z';
+  const data = library([
+    exercise('forced-exercise', 'family-a', 3, {
+      force: true,
+      forceDepuis: '2026-02-01T10:00:00.000Z'
+    })
+  ]);
+  const records = createSessionRecords({
+    dureeCible: 20,
+    sequences: [{
+      type: 'exercice',
+      exerciceId: 'forced-exercise',
+      partie: 'exercices',
+      dureePrevue: 3
+    }]
+  }, {
+    idFactory: (() => {
+      let nextId = 0;
+      return () => `clear-${++nextId}`;
+    })(),
+    timestamp
+  });
+  const update = recordSequenceResult({
+    session: records.session,
+    sequences: records.sequences,
+    sequenceId: records.sequences[0].id,
+    status: 'terminee',
+    result: { dureeReelle: 3, note: null, commentaire: '', tempoAtteint: null },
+    library: data,
+    timestamp
+  });
+  assert(update.relatedRecord.record.force === false
+    && update.relatedRecord.record.forceDepuis === '',
+  'Une séquence terminée sans notation à revoir doit lever le forçage.');
 });
 
 summary.textContent = `${passed} test(s) réussi(s), ${failed} échec(s).`;

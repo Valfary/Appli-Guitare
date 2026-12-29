@@ -52,11 +52,19 @@ Pour charger une bibliothèque préparée, sélectionnez **Importer une biblioth
 
 ## Générer et ajuster une séance (étape 4)
 
-Dans **Générer**, choisissez une durée configurée puis appuyez sur **Générer**. L’application utilise les exercices actifs et les morceaux en cours ou forcés ; si aucun morceau n’est disponible, sa durée est redistribuée aux exercices. Le budget des exercices est réparti proportionnellement aux coefficients, d’abord entre sous-catégories puis entre familles, en réservant d’abord les exercices forcés. La sélection des exercices vient ensuite ; le moteur respecte le plafond configuré de 10 minutes par famille et regroupe les exercices par famille puis sous-catégorie. Les blocs de répertoire sont limités à 30 minutes par morceau. La séance peut ensuite être réordonnée, modifiée, complétée ou réduite dans **Ajuster la séance**. Les modifications restent un brouillon et ne sont pas enregistrées. Le bouton **Commencer** indique que le déroulé sera ajouté à l’étape 5. Les actions de forçage modifient toutefois l’élément correspondant de la bibliothèque pour les séances suivantes.
+Dans **Générer**, choisissez une durée configurée puis appuyez sur **Générer**. L’application utilise les exercices actifs et les morceaux en cours ou forcés ; si aucun morceau n’est disponible, sa durée est redistribuée aux exercices. Le budget des exercices est réparti proportionnellement aux coefficients, d’abord entre sous-catégories puis entre familles, en réservant d’abord les exercices forcés. La sélection des exercices vient ensuite ; le moteur respecte le plafond configuré de 10 minutes par famille et regroupe les exercices par famille puis sous-catégorie. Les blocs de répertoire sont limités à 30 minutes par morceau. La séance peut ensuite être réordonnée, modifiée, complétée ou réduite dans **Ajuster la séance**. Elle n’est enregistrée qu’au clic sur **Commencer**.
 
 Pour vérifier l’interface, ajoutez plusieurs exercices actifs dans les catégories Échauffement et Technique, ainsi qu’un morceau en cours, puis générez et ajustez une séance. Si la bibliothèque ne contient pas assez d’éléments, l’écran affiche un avertissement et les parts restent sous leur cible. Vérifiez qu’un forçage est conservé dans la bibliothèque, tandis que le brouillon de séance n’est pas enregistré.
 
 Pour vérifier le moteur sans toucher aux données de l’application, lancez le serveur local puis ouvrez `http://localhost:8000/tests/session-tests.html`. La page affiche les tests de génération, de forçage, de plafond familial, de répertoire et d’ajustement.
+
+## Dérouler et enregistrer une séance (étape 5)
+
+Le bouton **Commencer** enregistre la session et ses séquences dans IndexedDB, puis affiche une séquence à la fois. Pour chacune, choisissez **Terminer** pour saisir une notation facultative avec les quatre boutons proposés, un commentaire, le tempo atteint et la durée réelle ; **Passer** marque la séquence comme passée sans compter de durée réelle. Les changements sont enregistrés ensemble au fil du déroulé. Une note **À revoir** force l’exercice ou le morceau pour une prochaine session ; terminer une séquence avec une autre note ou sans note retire ce forçage. Passer une séquence ne le retire pas.
+
+Si l’application est fermée avant la fin, ouvrez **Générer** puis choisissez **Reprendre la session**. La session terminée affiche un récapitulatif de ses séquences et du temps réellement joué. Le bouton **Gros caractères** améliore la lisibilité à distance. Le maintien de l’écran allumé est demandé lorsque le navigateur le permet ; le déroulé ne dépend pas de cette fonction. Le minuteur et le métronome restent prévus pour la V2.
+
+Pour tester la reprise, commencez une séance, terminez une séquence, puis fermez et rouvrez l’application. Dans **Générer**, reprenez la session : la première séquence encore à faire doit s’afficher. Terminez-la avec **À revoir**, puis vérifiez que l’élément est forcé dans la bibliothèque et qu’il apparaît forcé lors de la prochaine génération.
 
 ## Forcer une mise à jour
 

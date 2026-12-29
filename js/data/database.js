@@ -178,6 +178,37 @@ export function createDataStore({ databaseName = DATABASE_NAME } = {}) {
     return records.length;
   }
 
+  async function saveSessionState(session, sequences, relatedRecord = null) {
+    validateRecord('sessions', session);
+    validateRecords('sequences', sequences);
+    if (sequences.some((sequence) => sequence.sessionId !== session.id)) {
+      throw new TypeError('Toutes les séquences doivent appartenir à la session enregistrée.');
+    }
+
+    const storeNames = ['sessions', 'sequences'];
+    if (relatedRecord) {
+      if (!['exercices', 'morceaux'].includes(relatedRecord.storeName)) {
+        throw new TypeError('La mise à jour liée doit concerner un exercice ou un morceau.');
+      }
+      validateRecord(relatedRecord.storeName, relatedRecord.record);
+      storeNames.push(relatedRecord.storeName);
+    }
+
+    const database = await open();
+    const transaction = database.transaction([...new Set(storeNames)], 'readwrite');
+    const completion = transactionResult(transaction);
+    transaction.objectStore('sessions').put(session);
+    const sequenceStore = transaction.objectStore('sequences');
+    for (const sequence of sequences) {
+      sequenceStore.put(sequence);
+    }
+    if (relatedRecord) {
+      transaction.objectStore(relatedRecord.storeName).put(relatedRecord.record);
+    }
+    await completion;
+    return session;
+  }
+
   async function getDeviceId() {
     const database = await open();
     const transaction = database.transaction('meta', 'readonly');
@@ -206,6 +237,7 @@ export function createDataStore({ databaseName = DATABASE_NAME } = {}) {
     getConfiguration,
     save,
     saveMany,
+    saveSessionState,
     getDeviceId,
     open,
     close

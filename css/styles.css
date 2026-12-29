@@ -554,6 +554,133 @@ body {
   margin: 2rem 0 1rem;
 }
 
+.run-screen {
+  max-width: 38rem;
+}
+
+.run-screen-large {
+  font-size: 1.2rem;
+}
+
+.run-screen-large .run-sequence-title {
+  font-size: clamp(2.1rem, 10vw, 3.3rem);
+}
+
+.run-screen-large .run-sequence-family,
+.run-screen-large .run-planned-duration,
+.run-screen-large .run-progress {
+  font-size: 1.2rem;
+}
+
+.run-progress,
+.run-sequence-family,
+.run-previous-feedback,
+.run-v2-notice,
+.run-wake-lock {
+  color: var(--muted);
+}
+
+.run-progress {
+  margin-bottom: 0.5rem;
+  font-weight: 700;
+}
+
+.run-sequence-title {
+  margin: 0.5rem 0;
+  font-size: clamp(1.7rem, 7vw, 2.4rem);
+  overflow-wrap: anywhere;
+}
+
+.run-sequence-family,
+.run-planned-duration,
+.run-previous-feedback,
+.run-v2-notice,
+.run-wake-lock {
+  margin: 0.4rem 0;
+}
+
+.run-feedback-form {
+  display: grid;
+  gap: 0.8rem;
+  margin: 1.25rem 0;
+}
+
+.run-rating-field {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.run-rating-field legend {
+  margin-bottom: 0.4rem;
+  font-weight: 650;
+}
+
+.run-rating-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.run-rating-options .library-button {
+  min-height: 2.8rem;
+}
+
+.run-rating-options .library-button[aria-pressed="true"] {
+  border-color: var(--green);
+  background: var(--green);
+  color: #fff;
+}
+
+.run-feedback-form textarea {
+  width: 100%;
+  min-height: 5rem;
+  padding: 0.6rem 0.7rem;
+  border: 1px solid #87958d;
+  border-radius: 0.55rem;
+  color: var(--ink);
+  font: inherit;
+}
+
+.run-number-field {
+  max-width: 11rem;
+}
+
+.run-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  margin: 1.5rem 0 1rem;
+}
+
+.run-actions .library-button {
+  min-height: 3rem;
+}
+
+.run-status {
+  color: #8d2923 !important;
+}
+
+.run-recap-list {
+  display: grid;
+  gap: 0.5rem;
+  margin: 1.25rem 0;
+  padding: 0;
+  list-style: none;
+}
+
+.run-recap-item {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.4rem 1rem;
+  padding: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.65rem;
+  background: #fff;
+}
+
 @media (min-width: 700px) {
   .app-main {
     padding-top: 3.5rem;

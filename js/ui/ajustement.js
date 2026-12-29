@@ -8,19 +8,13 @@ import {
   replacePiece
 } from '../logic/ajustement.js';
 import { getEligibleExercises, getExercisePart } from '../logic/session.js';
+import { latestFeedback } from './sequence-feedback.js';
 
 const PARTS = [
   ['echauffement', 'Échauffement'],
   ['exercices', 'Technique'],
   ['repertoire', 'Répertoire']
 ];
-
-const NOTE_LABELS = {
-  a_revoir: 'À revoir',
-  difficile: 'Difficile',
-  correct: 'Correct',
-  maitrise: 'Maîtrisé'
-};
 
 function element(tag, className, text) {
   const node = document.createElement(tag);
@@ -35,25 +29,6 @@ function actionButton(label, action, { primary = false, disabled = false } = {})
   button.disabled = disabled;
   button.addEventListener('click', action);
   return button;
-}
-
-function latestFeedback(sequence, history) {
-  const matching = (history?.sequences ?? [])
-    .filter((item) => !item.supprime
-      && item.statut === 'terminee'
-      && (sequence.type === 'exercice'
-        ? item.type === 'exercice' && item.exerciceId === sequence.exerciceId
-        : item.type === 'morceau' && item.morceauId === sequence.morceauId))
-    .sort((a, b) => (Date.parse(b.date) || 0) - (Date.parse(a.date) || 0));
-  const last = matching[0];
-  if (!last) return null;
-  const details = [];
-  if (last.note) details.push(NOTE_LABELS[last.note] ?? last.note);
-  if (last.commentaire?.trim()) details.push(last.commentaire.trim());
-  if (last.tempoAtteint !== null && last.tempoAtteint !== undefined) {
-    details.push(`tempo ${last.tempoAtteint}`);
-  }
-  return details.length ? details.join(' · ') : 'Aucun commentaire à la dernière réalisation.';
 }
 
 function sequenceCard(sequence, index, sequences, {
@@ -162,7 +137,15 @@ function sequenceCard(sequence, index, sequences, {
   return card;
 }
 
-export function render({ session: initialSession, library, history, configuration, onBack, onForceChange }) {
+export function render({
+  session: initialSession,
+  library,
+  history,
+  configuration,
+  onBack,
+  onForceChange,
+  onStart
+}) {
   const screen = element('section', 'screen adjustment-screen');
   let session = initialSession;
   let feedback;
@@ -328,10 +311,13 @@ export function render({ session: initialSession, library, history, configuratio
     const footer = element('div', 'adjustment-footer');
     footer.append(
       actionButton('Retour', onBack),
-      actionButton('Commencer', () => {
-        feedback = 'Le déroulé et l’enregistrement seront disponibles à l’étape 5. Ce brouillon n’a pas été enregistré.';
-        renderScreen();
-      }, { primary: true })
+      actionButton('Commencer', async () => {
+        try {
+          await onStart(session);
+        } catch (error) {
+          showError(error);
+        }
+      }, { primary: true, disabled: session.sequences.length === 0 })
     );
     screen.replaceChildren(
       heading,
