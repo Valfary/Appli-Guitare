@@ -9,6 +9,7 @@ import {
 import { createDataStore } from '../js/data/database.js';
 import { createUuid } from '../js/data/model.js';
 import { ensureInitialCategories, removeNodeBranch } from '../js/data/library.js';
+import { softDeleteSession } from '../js/logic/historique.js';
 
 const results = document.querySelector('#results');
 const summary = document.querySelector('#summary');
@@ -156,6 +157,50 @@ await test('enregistre une session, ses séquences et le forçage dans une trans
     'Une entrée invalide ne doit pas créer de session partielle.');
   await sessionStore.close();
   await deleteDatabase(sessionDatabaseName);
+});
+
+await test('conserve les séances et séquences supprimées logiquement', async () => {
+  const historyDatabaseName = `${databaseName}-history-delete`;
+  const historyStore = createDataStore({ databaseName: historyDatabaseName });
+  await historyStore.initialize();
+  const timestamp = new Date().toISOString();
+  const sessionId = createUuid();
+  const session = {
+    id: sessionId,
+    date: timestamp,
+    statut: 'realisee',
+    source: 'manuelle',
+    dureeCible: 30,
+    dureeTotale: 30,
+    dateModif: timestamp,
+    supprime: false
+  };
+  const sequence = {
+    id: createUuid(),
+    sessionId,
+    type: 'morceau',
+    morceauId: createUuid(),
+    partie: 'repertoire',
+    ordre: 0,
+    dureePrevue: 30,
+    dureeReelle: 30,
+    statut: 'terminee',
+    note: null,
+    commentaire: '',
+    tempoAtteint: null,
+    date: timestamp,
+    dateModif: timestamp,
+    supprime: false
+  };
+  await historyStore.saveSessionState(session, [sequence]);
+  const deleted = softDeleteSession(session, [sequence], timestamp);
+  await historyStore.saveSessionState(deleted.session, deleted.sequences);
+  assert((await historyStore.getById('sessions', session.id)).supprime,
+    'La séance doit rester stockée avec sa suppression logique.');
+  assert((await historyStore.getById('sequences', sequence.id)).supprime,
+    'La séquence doit rester stockée avec sa suppression logique.');
+  await historyStore.close();
+  await deleteDatabase(historyDatabaseName);
 });
 
 await test('exporte un JSON valide avec la date de sauvegarde', async () => {

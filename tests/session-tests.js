@@ -9,6 +9,11 @@ import {
   replacePiece
 } from '../js/logic/ajustement.js';
 import { createSessionRecords, recordSequenceResult } from '../js/logic/deroulement.js';
+import {
+  createManualSession,
+  softDeleteSession,
+  updateHistorySession
+} from '../js/logic/historique.js';
 import { genererSession } from '../js/logic/session.js';
 
 const results = document.querySelector('#results');
@@ -553,6 +558,76 @@ await test('retire le forçage après une séquence terminée sans note à revoi
   assert(update.relatedRecord.record.force === false
     && update.relatedRecord.record.forceDepuis === '',
   'Une séquence terminée sans notation à revoir doit lever le forçage.');
+});
+
+await test('crée et modifie une séance manuelle avec détails facultatifs', () => {
+  let nextId = 0;
+  const timestamp = '2026-03-02T10:00:00.000Z';
+  const manual = createManualSession({
+    date: '2026-03-01',
+    dureeTotale: 45,
+    details: [],
+    idFactory: () => `manual-${++nextId}`,
+    timestamp
+  });
+  assert(manual.session.statut === 'realisee' && manual.session.source === 'manuelle'
+    && manual.session.dureeTotale === 45 && manual.sequences.length === 0,
+  'Une séance manuelle peut ne contenir que sa date et sa durée totale.');
+
+  const detailed = createManualSession({
+    date: '2026-03-01',
+    dureeTotale: 45,
+    details: [{
+      type: 'exercice',
+      itemId: 'exercise-uuid',
+      partie: 'echauffement',
+      dureeReelle: 5,
+      note: 'correct',
+      commentaire: 'Bien',
+      tempoAtteint: 80
+    }],
+    idFactory: () => `detailed-${++nextId}`,
+    timestamp
+  });
+  assert(detailed.sequences[0].sessionId === detailed.session.id
+    && detailed.sequences[0].dureeReelle === 5
+    && detailed.sequences[0].note === 'correct',
+  'Les détails manuels doivent être liés à la séance et conserver le retour.');
+
+  const updated = updateHistorySession(manual.session, {
+    date: '2026-03-03',
+    dureeTotale: 50,
+    timestamp
+  });
+  assert(updated.date.startsWith('2026-03-03') && updated.dureeTotale === 50,
+    'La date et la durée de la séance manuelle doivent pouvoir être modifiées.');
+
+  const generated = updateHistorySession({ ...manual.session, source: 'app' }, {
+    date: '2026-03-03',
+    dureeTotale: 50,
+    timestamp
+  });
+  assert(generated.source === 'app' && generated.dureeTotale === 50,
+    'La modification de l’historique doit préserver la source de la séance.');
+});
+
+await test('supprime logiquement la séance et ses détails sans effacer leurs données', () => {
+  const timestamp = '2026-03-02T10:00:00.000Z';
+  const session = {
+    id: 'session-id',
+    source: 'manuelle',
+    supprime: false
+  };
+  const sequence = {
+    id: 'sequence-id',
+    sessionId: session.id,
+    supprime: false
+  };
+  const deleted = softDeleteSession(session, [sequence], timestamp);
+  assert(deleted.session.supprime && deleted.sequences[0].supprime,
+    'La suppression doit se propager aux détails.');
+  assert(session.supprime === false && sequence.supprime === false,
+    'La suppression logique ne doit pas muter les entrées d’origine.');
 });
 
 summary.textContent = `${passed} test(s) réussi(s), ${failed} échec(s).`;

@@ -1,4 +1,4 @@
-const CACHE_VERSION = '1.0.17';
+const CACHE_VERSION = '1.0.18';
 const CACHE_NAME = `guitare-pwa-${CACHE_VERSION}`;
 const PRECACHE_URLS = [
   './',
@@ -15,8 +15,10 @@ const PRECACHE_URLS = [
   './js/logic/session.js',
   './js/logic/ajustement.js',
   './js/logic/deroulement.js',
+  './js/logic/historique.js',
   './js/ui/ajustement.js',
   './js/ui/deroule.js',
+  './js/ui/historique.js',
   './js/ui/sequence-feedback.js',
   './icons/icon-192.png',
   './icons/icon-512.png',

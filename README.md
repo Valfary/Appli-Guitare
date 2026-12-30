@@ -66,6 +66,12 @@ Si l’application est fermée avant la fin, ouvrez **Générer** puis choisisse
 
 Pour tester la reprise, commencez une séance, terminez une séquence, puis fermez et rouvrez l’application. Dans **Générer**, reprenez la session : la première séquence encore à faire doit s’afficher. Terminez-la avec **À revoir**, puis vérifiez que l’élément est forcé dans la bibliothèque et qu’il apparaît forcé lors de la prochaine génération.
 
+## Consulter l’historique (étape 6)
+
+L’onglet **Historique** affiche les séances réalisées, de la plus récente à la plus ancienne. Ouvrez **Détails** pour consulter les séquences jouées, leur durée réelle, leur notation, leur commentaire et le tempo atteint. Les séances ajoutées manuellement acceptent une date et une durée totale ; les détails des séquences sont facultatifs. La date et la durée totale d’une séance peuvent être modifiées. Toute séance peut être supprimée de l’historique après confirmation ; la suppression est logique et s’applique aussi à ses séquences, qui restent présentes dans les sauvegardes.
+
+Pour tester, ajoutez une séance manuelle sans détails, puis une autre avec des séquences détaillées. Vérifiez leur date, leur durée et leurs détails, modifiez la première, puis supprimez-la et confirmez qu’elle n’apparaît plus dans la liste.
+
 ## Forcer une mise à jour
 
 Après avoir publié vos modifications, augmentez `CACHE_VERSION` dans `sw.js` (par exemple de `1.0.0` à `1.0.1`), puis publiez le fichier. Le service worker installe le nouveau cache et prend la relève automatiquement ; rechargez l’application si elle était déjà ouverte. Le numéro actif est visible dans **Réglages**.
