@@ -16,7 +16,7 @@ export function createDefaultConfiguration(dateModif = new Date().toISOString())
   };
   return {
     id: createUuid(),
-    versionSchema: 2,
+    versionSchema: 3,
     appareilId: createUuid(),
     dateDernierExport: null,
     dateDernierImport: null,
@@ -49,6 +49,7 @@ export function createDefaultConfiguration(dateModif = new Date().toISOString())
       maitrise: 'Maîtrisé'
     },
     rappelSauvegardeJours: 7,
+    dureeMaxExercice: 5,
     dateModif,
     supprime: false
   };

@@ -497,6 +497,23 @@ body {
   color: var(--muted);
 }
 
+.adjustment-selection-reason {
+  margin: 0.35rem 0;
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
+.adjustment-selection-reason summary {
+  width: fit-content;
+  color: var(--green);
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.adjustment-selection-reason p {
+  margin: 0.35rem 0 0;
+}
+
 .adjustment-controls {
   display: flex;
   flex-wrap: wrap;
@@ -815,6 +832,46 @@ body {
   border: 1px solid var(--line);
   border-radius: 0.85rem;
   background: #fff;
+}
+
+.settings-category {
+  padding: 0;
+  overflow: hidden;
+}
+
+.settings-category > summary {
+  padding: 1rem;
+  font-size: 1.2rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.settings-category[open] > summary {
+  border-bottom: 1px solid var(--line);
+}
+
+.settings-category-content {
+  padding: 0 1rem 1rem;
+}
+
+.settings-disclosure {
+  border: 1px solid var(--line);
+  border-radius: 0.7rem;
+  background: #fff;
+}
+
+.settings-disclosure-summary {
+  padding: 0.75rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.settings-disclosure-content {
+  padding: 0 0.75rem 0.75rem;
+}
+
+.settings-disclosure[open] > .settings-disclosure-summary {
+  border-bottom: 1px solid var(--line);
 }
 
 .settings-card h2 {

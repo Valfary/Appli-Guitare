@@ -34,6 +34,14 @@ function makeButton(label, action, primary = false) {
   return button;
 }
 
+function makeCollapsibleCategory(title, className = 'settings-disclosure') {
+  const details = element('details', className);
+  const summary = element('summary', 'settings-disclosure-summary', title);
+  const content = element('div', 'settings-disclosure-content');
+  details.append(summary, content);
+  return { details, content };
+}
+
 function makeField(labelText, value, {
   type = 'number',
   min,
@@ -62,11 +70,15 @@ function displayMessage(target, message, isError = false) {
   target.setAttribute('role', isError ? 'alert' : 'status');
 }
 
-function readNumber(input, label, { integer = false, minimum = 0 } = {}) {
+function readNumber(input, label, { integer = false, minimum = 0, maximum = Number.POSITIVE_INFINITY } = {}) {
   const value = Number(input.value);
   if (!input.value.trim() || !Number.isFinite(value) || value < minimum
+    || value > maximum
     || (integer && !Number.isInteger(value))) {
-    throw new TypeError(`${label} doit être ${integer ? 'un entier' : 'un nombre'} supérieur ou égal à ${minimum}.`);
+    const range = Number.isFinite(maximum)
+      ? `compris entre ${minimum} et ${maximum}`
+      : `supérieur ou égal à ${minimum}`;
+    throw new TypeError(`${label} doit être ${integer ? 'un entier' : 'un nombre'} ${range}.`);
   }
   return value;
 }
@@ -157,11 +169,12 @@ export async function render(options = {}) {
   }
   updateReminder();
 
-  const backupCard = element('section', 'settings-card');
-  backupCard.append(element('h2', '', 'Sauvegardes'));
-  backupCard.append(reminder);
+  const backupCategory = makeCollapsibleCategory('Sauvegardes', 'settings-card settings-category');
+  const backupCard = backupCategory.details;
+  backupCategory.content.append(reminder);
   const backupHelp = element('p', 'settings-help',
     'L’export contient toutes les données et réglages. Conservez le fichier dans un emplacement séparé de l’application.');
+  backupCategory.content.append(backupHelp);
   const backupActions = element('div', 'library-actions');
   const backupFeedback = element('p', 'settings-feedback');
   backupFeedback.setAttribute('aria-live', 'polite');
@@ -231,11 +244,11 @@ export async function render(options = {}) {
   importInput.hidden = true;
   const importButton = makeButton('Importer une sauvegarde JSON', () => importInput.click());
   backupActions.append(exportButton, importButton);
-  backupCard.append(backupHelp, backupActions, backupFeedback, importInput);
+  backupCategory.content.append(backupActions, backupFeedback, importInput);
 
   const importPreview = element('section', 'settings-import-preview');
   importPreview.hidden = true;
-  backupCard.append(importPreview);
+  backupCategory.content.append(importPreview);
 
   async function refreshAfterImport(message) {
     const replacement = await render(options);
@@ -302,7 +315,6 @@ export async function render(options = {}) {
   );
   const configForm = document.createElement('form');
   configForm.className = 'settings-form';
-  const durationHeading = element('h3', '', 'Durées et répartition (minutes)');
   const durationRows = element('div', 'settings-duration-list');
 
   function makeDurationRow(duration, parts) {
@@ -355,29 +367,55 @@ export async function render(options = {}) {
       displayMessage(durationFeedback, error.message, true);
     }
   }));
-  configForm.append(durationHeading, durationRows, addDurationRow, durationFeedback);
+  const durationCategory = makeCollapsibleCategory('Durées et répartition');
+  durationCategory.content.append(durationRows, addDurationRow, durationFeedback);
+  configForm.append(durationCategory.details);
 
-  const tuningFields = element('div', 'settings-config-grid');
+  const exerciseLimitCategory = makeCollapsibleCategory('Durée maximale des exercices');
+  const exerciseMaxField = makeField(
+    'Durée maximale acceptée (minutes)', configuration.dureeMaxExercice, { min: 2, max: 10 }
+  );
+  exerciseMaxField.input.dataset.setting = 'dureeMaxExercice';
+  exerciseLimitCategory.content.append(
+    exerciseMaxField.label,
+    element('p', 'settings-help',
+      'Les exercices plus longs restent dans la bibliothèque, mais ne sont pas tirés, même s’ils sont forcés.')
+  );
+  configForm.append(exerciseLimitCategory.details);
+
   const familyCapField = makeField('Plafond par famille (min)', configuration.plafondFamille, { min: 1 });
   familyCapField.input.dataset.setting = 'plafondFamille';
+  const familyCapCategory = makeCollapsibleCategory('Plafond par famille');
+  familyCapCategory.content.append(familyCapField.label);
+  configForm.append(familyCapCategory.details);
+
+  const weightCategory = makeCollapsibleCategory('Valeurs des pondérations');
   const reminderDaysField = makeField('Rappel de sauvegarde (jours)', configuration.rappelSauvegardeJours, {
     min: 1
   });
   reminderDaysField.input.dataset.setting = 'rappelSauvegardeJours';
-  tuningFields.append(familyCapField.label, reminderDaysField.label);
-
-  const weightHeading = element('h3', '', 'Valeurs des réglages');
   const weightFields = element('div', 'settings-config-grid');
   for (const [setting, label] of SETTING_LABELS) {
     const field = makeField(label, configuration.valeursReglages[setting], { min: 0, step: '0.1' });
     field.input.dataset.weight = setting;
     weightFields.append(field.label);
   }
+  weightCategory.content.append(weightFields);
+  configForm.append(weightCategory.details);
+
+  const reminderCategory = makeCollapsibleCategory('Rappel de sauvegarde');
+  reminderCategory.content.append(reminderDaysField.label);
+  configForm.append(reminderCategory.details);
+
   const configFeedback = element('p', 'settings-feedback');
   configFeedback.setAttribute('aria-live', 'polite');
   const saveButton = element('button', 'library-button library-button-primary', 'Enregistrer la configuration');
   saveButton.type = 'submit';
-  configForm.append(tuningFields, weightHeading, weightFields, saveButton, configFeedback);
+  configForm.append(saveButton, configFeedback);
+
+  configForm.addEventListener('invalid', (event) => {
+    event.target.closest('details')?.setAttribute('open', '');
+  }, true);
 
   configForm.addEventListener('submit', async (event) => {
     event.preventDefault();
@@ -416,6 +454,11 @@ export async function render(options = {}) {
       const updated = await dataStore.save('configuration', {
         ...configuration,
         partsParDuree,
+        dureeMaxExercice: readNumber(exerciseMaxField.input, 'La durée maximale d’un exercice', {
+          integer: true,
+          minimum: 2,
+          maximum: 10
+        }),
         plafondFamille: readNumber(familyCapField.input, 'Le plafond par famille', {
           integer: true,
           minimum: 1

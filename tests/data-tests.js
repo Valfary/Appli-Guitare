@@ -95,7 +95,8 @@ await test('initialise les valeurs par défaut et conserve l’identifiant d’a
   const config = await store.getConfiguration();
   await store.close();
   await store.initialize();
-  assert(config.versionSchema === 2, 'versionSchema doit être 2.');
+  assert(config.versionSchema === 3, 'versionSchema doit être 3.');
+  assert(config.dureeMaxExercice === 5, 'Le plafond d’exercice doit être de cinq minutes par défaut.');
   assert(config.valeursReglages.rare === 0.3, 'Le coefficient rare par défaut est absent.');
   assert(config.partsParDuree[90].repertoire === 50, 'Les parts de 90 minutes sont incorrectes.');
   assert(config.rappelSauvegardeJours === 7, 'Le rappel de sauvegarde par défaut est incorrect.');
@@ -152,17 +153,18 @@ await test('migre le schéma IndexedDB v1 sans perdre les anciennes données', a
   assert(migratedExercise.consigne === exercise.description
     && Array.isArray(migratedExercise.tags) && migratedExercise.ordre === 0,
   'Les nouvelles valeurs de l’exercice doivent être initialisées sans perte de description.');
-  assert(migratedConfiguration.versionSchema === 2
+  assert(migratedConfiguration.versionSchema === 3
     && migratedConfiguration.appareilId === legacyDeviceId
-    && migratedConfiguration.partsParDuree[30].repertoire === 10,
+    && migratedConfiguration.partsParDuree[30].repertoire === 10
+    && migratedConfiguration.dureeMaxExercice === 5,
   'La configuration historique doit être migrée et liée à l’identifiant local.');
   await migratedStore.close();
   await deleteDatabase(legacyName);
 });
 
-await test('valide les entités et refuse un exercice de plus de cinq minutes', async () => {
+await test('valide les entités et refuse un exercice au-delà de dix minutes', async () => {
   const invalid = makeExercise(createUuid(), new Date().toISOString());
-  invalid.duree = 6;
+  invalid.duree = 11;
   let rejected = false;
   try {
     await store.save('exercices', invalid);
@@ -325,6 +327,14 @@ await test('exporte un JSON valide avec la date de sauvegarde', async () => {
   const legacyPreview = await previewImport(legacy, { store });
   assert(legacyPreview.summary.totalInchanges >= 1,
     'Un export historique doit être migré pendant l’aperçu.');
+
+  const versionTwo = JSON.parse(JSON.stringify(decoded));
+  versionTwo.versionSchema = 2;
+  versionTwo.configuration.versionSchema = 2;
+  delete versionTwo.configuration.dureeMaxExercice;
+  const versionTwoPreview = await previewImport(versionTwo, { store });
+  assert(versionTwoPreview.summary.totalInchanges >= 1,
+    'Un export v2 sans plafond d’exercice doit être migré avec la valeur par défaut.');
 });
 
 await test('fusionne les catégories initiales d’une autre base sans dupliquer les racines', async () => {
@@ -400,8 +410,8 @@ await test('valide et exporte les nouveaux champs et la table des objectifs', as
   };
   await schemaStore.save('morceaux', pieceRecord);
   const backup = await exportData({ store: schemaStore, now: new Date(timestamp) });
-  assert(backup.data.versionSchema === 2 && backup.data.objectifs.length === 1,
-    'Le format exporté doit annoncer la version 2 et inclure les objectifs.');
+  assert(backup.data.versionSchema === 3 && backup.data.objectifs.length === 1,
+    'Le format exporté doit annoncer la version 3 et inclure les objectifs.');
   assert(backup.data.exercices[0].tags.join('|') === 'rasgueado|CEM'
     && backup.data.exercices[0].consigne === 'Garder le poignet souple',
   'Les champs étendus de l’exercice doivent être exportés.');
@@ -517,7 +527,7 @@ await test('un import ancien conserve les réglages locaux et mémorise la date 
 
 await test('refuse un format futur sans toucher aux données', async () => {
   const backup = await exportData({ store, now: new Date() });
-  backup.data.versionSchema = 3;
+  backup.data.versionSchema = 4;
   let rejected = false;
   try {
     await importData(backup.data, { store });
@@ -525,7 +535,7 @@ await test('refuse un format futur sans toucher aux données', async () => {
     rejected = error instanceof TypeError && error.message.includes('plus récent');
   }
   assert(rejected, 'Le format futur doit être refusé avec un message explicite.');
-  assert((await store.getConfiguration()).versionSchema === 2, 'Les données locales ne doivent pas changer.');
+  assert((await store.getConfiguration()).versionSchema === 3, 'Les données locales ne doivent pas changer.');
 });
 
 await test('refuse un fichier JSON illisible sans modifier la base', async () => {

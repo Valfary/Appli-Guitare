@@ -124,6 +124,9 @@ export async function render() {
   const expandedNodes = new Set();
   const collapsedNodes = new Set();
   await ensureInitialCategories();
+  const configuration = await dataStore.getConfiguration();
+  if (!configuration) throw new Error('La configuration de la bibliothèque est introuvable.');
+  const maxExerciseDuration = configuration.dureeMaxExercice ?? 5;
 
   async function loadData() {
     const [nodes, exercises, pieces] = await Promise.all([
@@ -227,7 +230,9 @@ export async function render() {
     const fields = [
       createField('Nom de l’exercice ou de la variante', exercise?.nom ?? '', { required: true }),
       createField('Famille', exercise?.familleId ?? family?.id, { options: familyOptions }),
-      createField('Durée prévue (minutes)', exercise?.duree ?? 3, { type: 'number', min: 2, max: 5 }),
+      createField(`Durée prévue (minutes, maximum ${maxExerciseDuration})`,
+        exercise?.duree ?? Math.min(3, maxExerciseDuration),
+        { type: 'number', min: 2, max: maxExerciseDuration }),
       createField('Description', exercise?.description ?? '', { type: 'textarea' }),
       createField('Actif', exercise?.actif ?? true, { type: 'checkbox' }),
       createField('Forcer pour une prochaine session', exercise?.force ?? false, { type: 'checkbox' })

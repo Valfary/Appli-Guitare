@@ -58,7 +58,8 @@ export function getExercisePart(familyId, nodes, configuration) {
 export function getEligibleExercises(library, configuration, { includeDisabled = false } = {}) {
   const tree = createTree(library.noeuds);
   return library.exercices.filter((exercise) => {
-    if (!isActive(exercise) || !exercise.actif) return false;
+    if (!isActive(exercise) || !exercise.actif
+      || exercise.duree > (configuration.dureeMaxExercice ?? 5)) return false;
     const family = tree.get(exercise.familleId);
     if (!family || !isValidFamily(family.id, tree)) return false;
     const path = getPath(family.id, tree);
@@ -103,7 +104,17 @@ export function sortPiecesByPriority(pieces, history) {
   });
 }
 
-function makeExerciseSequence(exercise, family, part, forced) {
+function makeExerciseSequence(exercise, family, part, forced, tree, configuration, drawDetails = null) {
+  const subcategory = tree.get(family.parentId);
+  const maximumDuration = configuration.dureeMaxExercice ?? 5;
+  const normalExplanation = drawDetails
+    ? `Répartition des minutes selon les réglages effectifs : sous-catégorie « ${subcategory.nom} » (${effectiveSetting(subcategory.id, tree)}) puis famille « ${family.nom} » (${effectiveSetting(family.id, tree)}). Budget attribué à cette famille : ${drawDetails.familyBudget} min ; il restait ${drawDetails.remainingBudget} min dans la partie. ${drawDetails.candidateCount === 1
+      ? 'C’était le seul exercice admissible de cette famille.'
+      : `Tirage équiprobable parmi ${drawDetails.candidateCount} exercices admissibles de cette famille.`} Plafonds respectés : ${maximumDuration} min par exercice et ${drawDetails.familyLimitRemaining} min encore disponibles pour la famille.`
+    : '';
+  const explication = forced
+    ? `Forcé « à revoir »${exercise.forceDepuis ? ` depuis le ${exercise.forceDepuis.slice(0, 10)}` : ''} ; placé avant le tirage normal. Le forçage prime sur le plafond familial, mais respecte le budget de la partie et le maximum de ${maximumDuration} min par exercice.`
+    : normalExplanation;
   return {
     id: `draft-exercice-${exercise.id}-${part}`,
     type: 'exercice',
@@ -120,8 +131,8 @@ function makeExerciseSequence(exercise, family, part, forced) {
     familleNom: family.nom,
     force: forced,
     origine: forced ? 'force' : 'tirage',
-    scoreAuTirage: null,
-    explication: forced ? 'Forcé (à revoir)' : null
+    scoreAuTirage: forced ? null : drawDetails?.weight ?? null,
+    explication
   };
 }
 
@@ -320,18 +331,31 @@ function fillExerciseBudget(part, budget, candidates, tree, configuration, famil
             0,
             configuration.plafondFamille - (localFamilyMinutes.get(family.familyId) ?? 0)
           );
-          const exercise = chooseWeighted(
-            family.exercises.filter((item) =>
+          const eligibleInFamily = family.exercises.filter((item) =>
               !localUsedExerciseIds.has(item.id)
               && item.duree <= familyBudget
               && item.duree <= familyCapacity
-              && item.duree <= remaining),
+              && item.duree <= remaining);
+          const exercise = chooseWeighted(
+            eligibleInFamily,
             () => family.familyWeight,
             random
           );
           if (!exercise) break;
           selected.push(makeExerciseSequence(
-            exercise, tree.get(family.familyId), part, false
+            exercise,
+            tree.get(family.familyId),
+            part,
+            false,
+            tree,
+            configuration,
+            {
+              candidateCount: eligibleInFamily.length,
+              familyBudget,
+              remainingBudget: remaining,
+              familyLimitRemaining: familyCapacity,
+              weight: family.familyWeight
+            }
           ));
           localUsedExerciseIds.add(exercise.id);
           localFamilyMinutes.set(
@@ -465,7 +489,9 @@ export function genererSession(duree, bibliotheque, historique, configuration, {
   }
 
   const forcedExercises = exercises
-    .filter((exercise) => exercise.force && exercise.actif && isValidFamily(exercise.familleId, tree))
+    .filter((exercise) => exercise.force && exercise.actif
+      && exercise.duree <= (configuration.dureeMaxExercice ?? 5)
+      && isValidFamily(exercise.familleId, tree))
     .sort((a, b) => (Date.parse(a.forceDepuis) || 0) - (Date.parse(b.forceDepuis) || 0));
   const blockedForcedParts = new Set();
   for (const exercise of forcedExercises) {
@@ -476,7 +502,7 @@ export function genererSession(duree, bibliotheque, historique, configuration, {
       blockedForcedParts.add(part);
       continue;
     }
-    add(makeExerciseSequence(exercise, tree.get(exercise.familleId), part, true));
+    add(makeExerciseSequence(exercise, tree.get(exercise.familleId), part, true, tree, configuration));
   }
 
   const forcedPieces = repertoirePieces

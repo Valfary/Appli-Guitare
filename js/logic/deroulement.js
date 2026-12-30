@@ -21,6 +21,7 @@ export function createSessionRecords(draft, {
           Object.entries(draft.parts ?? {}).map(([part, values]) => [part, values.cible])
         )
       },
+      dureeMaxExercice: configuration.dureeMaxExercice ?? 5,
       plafondFamille: configuration.plafondFamille ?? null,
       valeursReglages: configuration.valeursReglages ?? null
     },

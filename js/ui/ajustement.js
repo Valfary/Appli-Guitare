@@ -51,10 +51,17 @@ function sequenceCard(sequence, index, sequences, {
   }
   card.append(heading);
 
-  const detail = sequence.familleNom
-    ? `${sequence.familleNom}${sequence.explication ? ` · ${sequence.explication}` : ''}`
-    : sequence.explication || '';
-  if (detail) card.append(element('p', 'adjustment-sequence-detail', detail));
+  if (sequence.familleNom) {
+    card.append(element('p', 'adjustment-sequence-detail', sequence.familleNom));
+  }
+  if (sequence.type === 'exercice' && sequence.explication) {
+    const explanation = element('details', 'adjustment-selection-reason');
+    explanation.append(element('summary', '', 'Pourquoi cet exercice ?'));
+    explanation.append(element('p', '', sequence.explication));
+    card.append(explanation);
+  } else if (sequence.explication) {
+    card.append(element('p', 'adjustment-sequence-detail', sequence.explication));
+  }
 
   const feedback = latestFeedback(sequence, history);
   if (feedback) {

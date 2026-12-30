@@ -1,4 +1,4 @@
-export const FORMAT_VERSION = 2;
+export const FORMAT_VERSION = 3;
 export const ENTITY_STORES = [
   'noeuds',
   'exercices',
@@ -64,10 +64,13 @@ function assertString(value, label, { allowEmpty = false } = {}) {
     `${label} doit être ${allowEmpty ? 'un texte' : 'un texte non vide'}.`);
 }
 
-function assertNumber(value, label, { integer = false, minimum = 0 } = {}) {
+function assertNumber(value, label, { integer = false, minimum = 0, maximum = Number.POSITIVE_INFINITY } = {}) {
   assert(typeof value === 'number' && Number.isFinite(value) && value >= minimum
+    && value <= maximum
     && (!integer || Number.isInteger(value)),
-  `${label} doit être un nombre${integer ? ' entier' : ''} supérieur ou égal à ${minimum}.`);
+  `${label} doit être un nombre${integer ? ' entier' : ''} ${
+    Number.isFinite(maximum) ? `compris entre ${minimum} et ${maximum}` : `supérieur ou égal à ${minimum}`
+  }.`);
 }
 
 function assertNullableInteger(value, label) {
@@ -114,7 +117,7 @@ function validateExercise(record) {
   assertString(record.nom, 'exercice.nom');
   assert(isUuid(record.familleId), 'exercice.familleId doit être un UUID v4.');
   assertNumber(record.duree, 'exercice.duree', { integer: true, minimum: 2 });
-  assert(record.duree <= 5, 'exercice.duree ne peut pas dépasser 5 minutes.');
+  assert(record.duree <= 10, 'exercice.duree ne peut pas dépasser 10 minutes.');
   assert(typeof record.actif === 'boolean', 'exercice.actif doit être un booléen.');
   assert(typeof record.force === 'boolean', 'exercice.force doit être un booléen.');
   assertNullableDate(record.forceDepuis, 'exercice.forceDepuis', { allowEmpty: true });
@@ -276,6 +279,11 @@ function validateConfiguration(record) {
   }
 
   assertNumber(record.plafondFamille, 'configuration.plafondFamille', { minimum: 1 });
+  assertNumber(record.dureeMaxExercice, 'configuration.dureeMaxExercice', {
+    integer: true,
+    minimum: 2,
+    maximum: 10
+  });
   assertNumber(record.tolerance, 'configuration.tolerance');
 
   const factors = record.facteursNotation;
@@ -390,6 +398,7 @@ export function withSchemaDefaults(storeName, record) {
         appareilId: record.appareilId ?? createUuid(),
         dateDernierExport: record.dateDernierExport ?? record.derniereSauvegarde ?? null,
         dateDernierImport: record.dateDernierImport ?? null,
+        dureeMaxExercice: record.dureeMaxExercice ?? 5,
         partsParDuree,
         valeursReglages,
         ordreTirageSousCategories: record.ordreTirageSousCategories ?? 'proportionnel',

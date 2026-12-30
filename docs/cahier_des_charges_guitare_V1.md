@@ -1,6 +1,6 @@
 # Cahier des charges – Application de sessions de guitare (usage personnel)
 
-Version du document : 1.2 – 30/12/2026 (schéma étendu, objectifs et export versionné)
+Version du document : 1.3 – 30/12/2026 (plafond d’exercice configurable et explication du tirage)
 Destinataire : assistant de développement IA (et relecture par l'utilisateur)
 
 ---
@@ -55,6 +55,8 @@ Les règles de séquençage (parts par durée, plafonds, valeurs de pondération
 - Historique des sessions réalisées, ajout manuel de sessions.
 - Export/import JSON avec fusion, import initial de bibliothèque.
 - Réglages (configuration, rappel de sauvegarde).
+- Durée maximale configurable d’un exercice (2 à 10 minutes, 5 par défaut) ; les exercices au-dessus du plafond restent stockés mais ne sont pas tirés.
+- Explication repliable du choix de chaque exercice dans l’écran d’ajustement.
 
 ### V1.5
 - Pondération par historique (notes, ancienneté).
@@ -82,7 +84,7 @@ Exemple : Technique > Arpèges > Arpèges 4 notes (famille) > exercice « pima �
 Catégories initiales : Échauffement, Technique, Répertoire, Études (optionnelle), Entretien du répertoire (optionnelle). Les catégories sont des données, pas du code.
 
 ### 5.2 Exercice
-`id`, `nom`, `familleId`, `duree` (minutes, 2 à 5, fixe en V1), `actif` (booléen), `force` (booléen, défaut faux), `forceDepuis` (date du forçage, vide si non forcé), `consigne` (texte d’explication), `description` (alias historique de la consigne), `tempoCible`, `tempoDepart`, `uniteTempo` (ex. noire, croche), `tags` (liste libre), `lienRessource`, `ordre`, `origine` (`import` | `manuel`), `dureeMin`, `dureeMax` (vides en V1, pour les durées libres futures), `exerciceSourceId` (variante dérivée de, facultatif), `dateModif`, `supprime`.
+`id`, `nom`, `familleId`, `duree` (minutes, 2 à 10 en V1, limitée par `configuration.dureeMaxExercice`), `actif` (booléen), `force` (booléen, défaut faux), `forceDepuis` (date du forçage, vide si non forcé), `consigne` (texte d’explication), `description` (alias historique de la consigne), `tempoCible`, `tempoDepart`, `uniteTempo` (ex. noire, croche), `tags` (liste libre), `lienRessource`, `ordre`, `origine` (`import` | `manuel`), `dureeMin`, `dureeMax` (vides en V1, pour les durées libres futures), `exerciceSourceId` (variante dérivée de, facultatif), `dateModif`, `supprime`.
 Chaque variante (ex. pima, piam, pmia) est un exercice autonome avec son propre historique.
 
 ### 5.3 Morceau
@@ -107,7 +109,7 @@ Deux notions distinctes, avec des libellés distincts, enregistrés sous forme d
 Les coefficients numériques n'existent que dans la configuration.
 
 ### 5.7 Configuration (une seule entité)
-- `versionSchema` (entier, pour les migrations), `appareilId` (UUID v4 stable).
+- `versionSchema` (entier, pour les migrations), `appareilId` (UUID v4 stable), `dureeMaxExercice` (2 à 10 minutes, défaut 5).
 - `dateDernierExport`, `dateDernierImport`.
 - `valeursReglages` : désactivé = 0, rare = 0,3, base = 1, fréquent = 3 (modifiables).
 - `partsParDuree` (minutes) :
@@ -150,7 +152,7 @@ Règle : une séquence notée **à revoir** force son exercice à revenir dans l
 
 ### 6.3 Tirage des exercices (échauffement et technique)
 0. Placer d'abord les exercices forcés (section 6.2 bis).
-1. Considérer uniquement les exercices `actif`, non supprimés, dont aucun ancêtre n'a un réglage effectif « désactivé ».
+1. Considérer uniquement les exercices `actif`, non supprimés, dont la durée ne dépasse pas `dureeMaxExercice` et dont aucun ancêtre n'a un réglage effectif « désactivé ». Cette limite s'applique également aux exercices forcés ; ceux qui la dépassent restent dans la bibliothèque et restent forcés.
 2. Réglage effectif d'un nœud : le sien, ou celui de l'ancêtre le plus proche non « hérité » ; par défaut « base ».
 3. Tirage en cascade par niveau : sous-catégorie, puis famille, puis exercice, chaque niveau avec un tirage aléatoire pondéré par la valeur du réglage effectif (multipliée en V1.5 par les facteurs de l'historique).
 4. Une famille ne peut pas dépasser 10 minutes (plafond) dans une session ; plusieurs variantes de la même famille peuvent s'enchaîner dans ce plafond.
@@ -159,13 +161,13 @@ Règle : une séquence notée **à revoir** force son exercice à revenir dans l
 7. L'échauffement suit la même logique dans la catégorie Échauffement.
 
 ### 6.4 Répertoire
-Tirer parmi les morceaux au statut `en_cours`, pondérés par `priorite` (la priorité manuelle l'emporte ; à égalité, le plus ancien travail). Les morceaux forcés sont placés en premier. Si aucun morceau n'est `en_cours` ni forcé, la durée de la partie est redistribuée aux exercices. En V1, la durée d'une séquence de répertoire est la part restante, découpée en blocs si plusieurs morceaux sont proposés (par défaut un bloc de 10 minutes maximum par morceau).
+Tirer parmi les morceaux au statut `en_cours`, pondérés par `priorite` (la priorité manuelle l'emporte ; à égalité, le plus ancien travail). Les morceaux forcés sont placés en premier. Si aucun morceau n'est `en_cours` ni forcé, la durée de la partie est redistribuée aux exercices. En V1, la durée d'une séquence de répertoire est la part restante, découpée en blocs si plusieurs morceaux sont proposés, avec un maximum de 30 minutes par bloc et par morceau.
 
 ### 6.5 Pondération par historique (V1.5)
 Poids d'un exercice = coefficient de pondération × facteur de la dernière notation × facteur d'ancienneté. Une séquence sans note ne modifie pas le facteur de notation de l'exercice (facteur 1,0) mais compte pour l'ancienneté et le temps total. Les facteurs sont lus dans la configuration. L'utilisateur voit la raison de la sélection (ex. « noté difficile il y a 4 jours »).
 
 ### 6.6 Transparence
-Chaque séquence générée conserve une courte explication (pondération, notation, ancienneté, forçage) affichable à l'écran d'ajustement.
+Chaque séquence générée conserve une courte explication affichable dans un champ repliable de l'écran d'ajustement. En V1, l'explication d'un exercice indique le forçage ou, pour un tirage normal, les réglages effectifs de sous-catégorie et de famille, le budget restant, les limites d'admissibilité, le poids de la famille et le nombre de candidats dans le tirage équiprobable. Les raisons liées à la notation et à l'ancienneté seront ajoutées avec la pondération historique en V1.5.
 
 ## 7. Écrans de la V1
 
@@ -175,7 +177,7 @@ Navigation par barre d'onglets : Générer, Historique, Bibliothèque, Réglages
 Choix de la durée parmi la liste de configuration ; bouton « Générer ». Si une session `en_cours` existe, proposer de la reprendre.
 
 ### 7.2 Ajustement
-Liste des séquences groupées par partie : nom, durée, commentaire de la dernière réalisation. Actions : remplacer (nouveau tirage dans la même famille, ou dans la même sous-catégorie), supprimer, réordonner, changer la durée d'une séquence, ajouter un exercice ou un morceau depuis la bibliothèque. Affichage continu du total et de l'écart avec la durée choisie. Bouton « Commencer ».
+Liste des séquences groupées par partie : nom, durée, commentaire de la dernière réalisation. Chaque exercice propose une explication repliable de sa sélection. Actions : remplacer (nouveau tirage dans la même famille, ou dans la même sous-catégorie), supprimer, réordonner, changer la durée d'une séquence, ajouter un exercice ou un morceau depuis la bibliothèque. Affichage continu du total et de l'écart avec la durée choisie. Bouton « Commencer ».
 
 ### 7.3 Déroulé
 Une séquence à la fois : nom, famille, durée prévue, commentaire de la dernière réalisation (et dernier tempo atteint). En fin de séquence : notation à quatre boutons (à revoir, difficile, correct, maîtrisé ; facultative), commentaire (facultatif), tempo atteint (facultatif), durée réelle (par défaut égale à la durée prévue, modifiable). Boutons « Terminer » et « Passer ». Indicateur de progression dans la session. Session enregistrée en continu (statut `en_cours`). Fin : écran de récapitulatif, passage au statut `realisee`. Écran conçu avec un emplacement réservé pour le minuteur et le métronome (V2).
@@ -190,7 +192,7 @@ Onglets Exercices et Morceaux.
 Liste des sessions réalisées par date, détail des séquences (note, commentaire, durées). Ajout manuel d'une session hors application (date, durée, séquences facultatives). Modification et suppression logique.
 
 ### 7.6 Réglages
-Export JSON, import JSON, date de la dernière sauvegarde, rappel de sauvegarde, modification de la configuration (durées, parts, plafonds, valeurs de réglages), import initial de bibliothèque.
+Export JSON, import JSON, date de la dernière sauvegarde, rappel de sauvegarde, modification de la configuration (durées, parts, durée maximale d’exercice, plafonds, valeurs de réglages), import initial de bibliothèque. Les catégories de réglages sont séparées et repliables.
 
 ## 8. Export, import et fusion
 
@@ -248,6 +250,9 @@ Export JSON, import JSON, date de la dernière sauvegarde, rappel de sauvegarde,
 
 - L'application s'installe sur l'iPhone depuis Safari et fonctionne en mode avion.
 - Choisir une durée génère une session dont la durée totale est à ±1 minute par partie de la cible, avec respect de la répartition, du plafond de famille et des réglages (un nœud « désactivé » n'est jamais tiré, sauf exercice forcé).
+- Le plafond d’exercice réglable (2 à 10 minutes) limite les exercices proposés, y compris les exercices forcés ; les exercices enregistrés au-dessus du plafond restent conservés.
+- Chaque exercice tiré présente dans l’ajustement une explication repliable de son admissibilité et des pondérations effectives.
+- Les blocs de morceau ne dépassent pas 30 minutes par morceau.
 - La session peut être ajustée, déroulée, notée et enregistrée ; les données persistent après fermeture et réouverture.
 - Un export d'un appareil importé sur l'autre fusionne sans doublon et sans perte, y compris les suppressions.
 - Un exercice noté « à revoir » apparaît dans la session suivante (priorité sur le plafond de famille et sur une pondération « désactivé »), puis cesse d'être forcé une fois joué ; en cas de budget insuffisant, les plus anciens passent d'abord et les autres restent forcés.

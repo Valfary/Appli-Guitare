@@ -14,7 +14,7 @@ import {
   softDeleteSession,
   updateHistorySession
 } from '../js/logic/historique.js';
-import { genererSession } from '../js/logic/session.js';
+import { genererSession, getEligibleExercises } from '../js/logic/session.js';
 
 const results = document.querySelector('#results');
 const summary = document.querySelector('#summary');
@@ -127,6 +127,34 @@ await test('ignore un réglage désactivé pour le tirage normal', () => {
   const session = genererSession(20, data, {}, configuration, { random: () => 0 });
   assert(!session.sequences.some((sequence) => sequence.exerciceId === 'disabled'),
     'Un exercice sous un ancêtre désactivé ne doit pas être tiré normalement.');
+});
+
+await test('respecte le plafond de durée, y compris pour un exercice forcé, et explique le tirage', () => {
+  const data = library([
+    exercise('within-limit', 'family-a', 2),
+    exercise('another-within-limit', 'family-a', 2),
+    exercise('over-limit-forced', 'family-a', 4, {
+      force: true,
+      forceDepuis: '2026-01-01T00:00:00.000Z'
+    })
+  ]);
+  const limitedConfiguration = { ...configuration, dureeMaxExercice: 3 };
+  const eligible = getEligibleExercises(data, limitedConfiguration);
+  assert(eligible.map((item) => item.id).join('|') === 'within-limit|another-within-limit',
+    'Les exercices au-dessus du plafond ne doivent pas être admissibles.');
+  const session = genererSession(20, data, {}, limitedConfiguration, { random: () => 0 });
+  assert(!session.sequences.some((sequence) => sequence.exerciceId === 'over-limit-forced'),
+    'Le forçage ne doit pas contourner le plafond de durée.');
+  assert(data.exercices.find((item) => item.id === 'over-limit-forced').force,
+    'Un exercice exclu par le plafond doit rester forcé pour une session ultérieure.');
+  const selected = session.sequences.find((sequence) =>
+    sequence.type === 'exercice' && !sequence.force);
+  assert(selected?.explication.includes('sous-catégorie')
+    && selected.explication.includes('Tirage équiprobable parmi 2 exercices admissibles')
+    && selected.explication.includes('restait')
+    && selected.explication.includes('3 min par exercice')
+    && selected.scoreAuTirage > 0,
+  'La sélection doit expliquer les réglages, les candidats, le budget restant et le poids utilisé.');
 });
 
 await test('applique la pondération à la sélection en cascade', () => {
@@ -447,7 +475,8 @@ await test('prépare des enregistrements persistants à partir du brouillon', ()
       type: 'exercice',
       exerciceId: 'exercise-1',
       partie: 'echauffement',
-      dureePrevue: 3
+      dureePrevue: 3,
+      scoreAuTirage: 0.3
     }, {
       type: 'morceau',
       morceauId: 'piece-1',
@@ -460,6 +489,8 @@ await test('prépare des enregistrements persistants à partir du brouillon', ()
   });
   assert(records.session.statut === 'en_cours' && records.session.dureeTotale === 0,
     'La session doit démarrer en cours avec une durée réelle nulle.');
+  assert(records.session.configUtilisee.dureeMaxExercice === 5,
+    'La configuration utilisée doit conserver le plafond d’exercice.');
   assert(records.sequences.length === 2
     && records.sequences.every((sequence) => sequence.sessionId === records.session.id
       && sequence.statut === 'a_faire' && sequence.dateModif === timestamp),
@@ -467,6 +498,8 @@ await test('prépare des enregistrements persistants à partir du brouillon', ()
   assert(records.sequences[1].morceauId === 'piece-1'
     && !Object.prototype.hasOwnProperty.call(records.sequences[1], 'exerciceId'),
   'Chaque séquence ne doit contenir que la référence de son type.');
+  assert(records.sequences[0].scoreAuTirage === 0.3,
+    'Le poids utilisé au tirage doit être conservé dans la séquence enregistrée.');
 });
 
 await test('enregistre une notation à revoir comme forçage et ne compte pas les séquences passées', () => {
