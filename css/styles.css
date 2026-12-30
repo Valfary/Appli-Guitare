@@ -805,6 +805,129 @@ body {
   justify-self: start;
 }
 
+.settings-screen {
+  padding-bottom: 1rem;
+}
+
+.settings-card {
+  margin: 1rem 0;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.85rem;
+  background: #fff;
+}
+
+.settings-card h2 {
+  margin: 0;
+  font-size: 1.3rem;
+}
+
+.settings-card h3 {
+  margin: 1rem 0 0.5rem;
+  font-size: 1.05rem;
+}
+
+.settings-help {
+  margin: 0.5rem 0 1rem !important;
+  font-size: 0.95rem !important;
+}
+
+.settings-reminder {
+  margin: 0.75rem 0;
+  padding: 0.75rem;
+  border-left: 0.25rem solid var(--green);
+  background: #edf3ee;
+}
+
+.settings-reminder-due {
+  border-left-color: #9c3d35;
+  background: #fff1ef;
+}
+
+.settings-reminder p {
+  margin: 0;
+  font-size: 0.95rem !important;
+}
+
+.settings-form {
+  display: grid;
+  gap: 0.85rem;
+}
+
+.settings-duration-list {
+  display: grid;
+  gap: 0.65rem;
+}
+
+.settings-duration-row {
+  min-width: 0;
+  margin: 0;
+  padding: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.7rem;
+}
+
+.settings-duration-row legend {
+  padding: 0 0.35rem;
+  font-weight: 650;
+}
+
+.settings-duration-fields,
+.settings-config-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+  gap: 0.65rem;
+}
+
+.settings-duration-row > .library-button {
+  margin-top: 0.6rem;
+}
+
+.settings-add-duration {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.55rem;
+}
+
+.settings-add-duration .library-field {
+  flex: 1 1 10rem;
+}
+
+.settings-feedback {
+  margin: 0.5rem 0;
+  font-size: 0.92rem !important;
+}
+
+.settings-import-preview {
+  margin-top: 1rem;
+  padding: 0.85rem;
+  border: 1px solid var(--line);
+  border-radius: 0.7rem;
+  background: var(--paper);
+}
+
+.settings-import-preview[hidden] {
+  display: none;
+}
+
+.settings-import-preview h3,
+.settings-import-preview p {
+  margin: 0.4rem 0;
+}
+
+.settings-import-counts {
+  display: grid;
+  gap: 0.25rem;
+  padding-left: 1.25rem;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.settings-status {
+  margin-bottom: 1rem;
+}
+
 @media (min-width: 700px) {
   .app-main {
     padding-top: 3.5rem;

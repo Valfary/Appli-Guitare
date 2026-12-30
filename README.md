@@ -36,13 +36,15 @@ Ouvrez le site HTTPS dans Edge ou Chrome. Utilisez l’icône d’installation d
 1. Chargez le site une première fois et attendez l’apparition des onglets.
 2. Sur Windows, ouvrez les outils de développement du navigateur et activez le mode **Offline** dans l’onglet réseau. Sur iPhone, activez le mode avion.
 3. Rechargez ou relancez l’application, puis ouvrez chacun des quatre onglets.
-4. Le contenu provisoire et la navigation doivent rester accessibles. Rétablissez le réseau après le test.
+4. Les quatre écrans doivent rester accessibles et navigables. Rétablissez le réseau après le test.
 
 ## Vérifier la couche de données (étape 2)
 
 Avec le serveur local lancé, ouvrez `http://localhost:8000/tests/data-tests.html`. La page exécute des tests automatiques dans le navigateur, utilise des bases IndexedDB temporaires et affiche le nombre de réussites et d’échecs. Elle ne modifie pas les données de l’application.
 
-La couche de données crée la base locale `atelier-guitare` et sa configuration initiale. Les entités sont conservées dans IndexedDB, avec suppression logique via `supprime`. Le schéma versionné comprend aussi l’entité Objectifs et les champs préparatoires des morceaux, séances et séquences. Les fonctions d’export, de prévisualisation et de fusion sont disponibles dans `js/data/backup.js` ; l’interface de sauvegarde générale sera ajoutée à l’étape Réglages. Le fichier JSON contient `versionSchema`, `dateExport`, `appareilId`, toutes les tables et la configuration. Les anciens exports `versionFormat` / `idApp` restent importables ; les formats plus récents sont refusés explicitement.
+La couche de données crée la base locale `atelier-guitare` et sa configuration initiale. Les entités sont conservées dans IndexedDB, avec suppression logique via `supprime`. Le schéma versionné comprend aussi l’entité Objectifs et les champs préparatoires des morceaux, séances et séquences. Dans **Réglages**, vous pouvez exporter une sauvegarde JSON, prévisualiser puis fusionner un fichier, ajuster les durées, les parts, les pondérations, le plafond par famille et le rappel de sauvegarde. Le fichier exporté contient `versionSchema`, `dateExport`, `appareilId`, toutes les tables et la configuration. Les anciens exports `versionFormat` / `idApp` restent importables ; les formats plus récents sont refusés explicitement. L’import initial de bibliothèque, sans sessions ni réglages, se trouve dans l’onglet **Bibliothèque**.
+
+L’écran Réglages indique si une sauvegarde est à effectuer selon l’intervalle choisi. L’export se fait en deux temps : le premier appui prépare le fichier, le suivant ouvre la feuille de partage du système si elle accepte les fichiers, sinon le navigateur lance son téléchargement. Sur iPhone, vérifiez que le fichier est bien conservé dans Fichiers ou dans un autre emplacement de sauvegarde.
 
 ## Utiliser la bibliothèque
 
@@ -71,6 +73,14 @@ Pour tester la reprise, commencez une séance, terminez une séquence, puis ferm
 L’onglet **Historique** affiche les séances réalisées, de la plus récente à la plus ancienne. Ouvrez **Détails** pour consulter les séquences jouées, leur durée réelle, leur notation, leur commentaire et le tempo atteint. Les séances ajoutées manuellement acceptent une date et une durée totale ; les détails des séquences sont facultatifs. La date et la durée totale d’une séance peuvent être modifiées. Toute séance peut être supprimée de l’historique après confirmation ; la suppression est logique et s’applique aussi à ses séquences, qui restent présentes dans les sauvegardes.
 
 Pour tester, ajoutez une séance manuelle sans détails, puis une autre avec des séquences détaillées. Vérifiez leur date, leur durée et leurs détails, modifiez la première, puis supprimez-la et confirmez qu’elle n’apparaît plus dans la liste.
+
+## Régler et sauvegarder l’application (étape 7)
+
+Dans **Réglages**, vérifiez le rappel de sauvegarde et modifiez au besoin l’intervalle en jours. Les parts de chaque durée doivent totaliser la durée affichée ; vous pouvez ajouter une durée (répartition initiale ajustable) ou en retirer une. Enregistrez puis ouvrez **Générer** pour vérifier que la liste des durées a été mise à jour. Les valeurs de réglage et le plafond par famille ne s’appliquent qu’aux prochaines générations.
+
+Pour sauvegarder, choisissez **Exporter une sauvegarde JSON** et conservez le fichier dans Fichiers ou dans un autre emplacement distinct de l’application. Pour restaurer ou fusionner une sauvegarde, choisissez **Importer une sauvegarde JSON**, vérifiez l’aperçu puis confirmez. L’application fusionne les données sans doublons ; une suppression logique contenue dans le fichier sera également répercutée. L’import initial de bibliothèque reste dans **Bibliothèque** et n’importe pas les sessions ni les réglages.
+
+Pour tester, ajoutez temporairement une durée, enregistrez et vérifiez qu’elle apparaît dans **Générer**. Exportez une sauvegarde, puis importez-la : l’aperçu doit montrer les éléments déjà présents comme inchangés. Sur iPhone, vérifiez que le partage ou le téléchargement place effectivement le fichier dans **Fichiers**.
 
 ## Forcer une mise à jour
 
