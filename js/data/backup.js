@@ -112,13 +112,68 @@ async function readAllData(store) {
 }
 
 const LIBRARY_STORES = ['noeuds', 'exercices', 'morceaux'];
+const INITIAL_CATEGORY_NAMES = {
+  echauffement: 'Échauffement',
+  exercices: 'Technique',
+  repertoire: 'Répertoire'
+};
+
+function normalizeCategoryName(name) {
+  return name.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLocaleLowerCase('fr');
+}
+
+function remapConfiguredRoots(imported, existingNodes, existingConfiguration) {
+  const mappings = new Map();
+  const importedPartIds = imported.configuration.categoriesParPartie ?? {};
+  const existingPartIds = existingConfiguration?.categoriesParPartie ?? {};
+
+  for (const [part, name] of Object.entries(INITIAL_CATEGORY_NAMES)) {
+    const importedId = importedPartIds[part];
+    const existingId = existingPartIds[part];
+    if (!importedId || !existingId || importedId === existingId) continue;
+
+    const importedRoot = imported.noeuds.find((node) =>
+      node.id === importedId && node.parentId === null && node.niveau === 1);
+    const existingRoot = existingNodes.find((node) =>
+      node.id === existingId && node.parentId === null && node.niveau === 1 && !node.supprime);
+    const expectedName = normalizeCategoryName(name);
+    if (importedRoot && existingRoot
+      && normalizeCategoryName(importedRoot.nom) === expectedName
+      && normalizeCategoryName(existingRoot.nom) === expectedName) {
+      mappings.set(importedId, existingId);
+    }
+  }
+
+  if (mappings.size === 0) return;
+
+  const remappedNodes = new Map();
+  for (const node of imported.noeuds) {
+    const remapped = {
+      ...node,
+      id: mappings.get(node.id) ?? node.id,
+      parentId: mappings.get(node.parentId) ?? node.parentId
+    };
+    const current = remappedNodes.get(remapped.id);
+    if (!current || Date.parse(remapped.dateModif) > Date.parse(current.dateModif)) {
+      remappedNodes.set(remapped.id, remapped);
+    }
+  }
+  imported.noeuds = [...remappedNodes.values()];
+  imported.configuration = {
+    ...imported.configuration,
+    categoriesParPartie: Object.fromEntries(Object.entries(importedPartIds)
+      .map(([part, id]) => [part, mappings.get(id) ?? id]))
+  };
+}
 
 async function prepareLibraryImport(input, store) {
   const imported = parseAndValidate(input);
-  const [nodes, exercises, pieces, objectives] = await Promise.all([
+  const [nodes, exercises, pieces, objectives, configuration] = await Promise.all([
     ...LIBRARY_STORES.map((storeName) => store.getAll(storeName)),
-    store.getAll('objectifs')
+    store.getAll('objectifs'),
+    store.getConfiguration()
   ]);
+  remapConfiguredRoots(imported, nodes, configuration);
   validateLibraryRelationships(imported, nodes, objectives);
   const existing = { noeuds: nodes, exercices: exercises, morceaux: pieces };
   const summary = {};
@@ -171,6 +226,7 @@ export async function importLibraryData(input, { store = dataStore } = {}) {
 
       writesQueued = true;
       try {
+        remapConfiguredRoots(imported, existing.noeuds, existing.configuration[0]);
         validateLibraryRelationships(imported, existing.noeuds, existing.objectifs);
         const prepared = {};
         result = {};
@@ -243,14 +299,14 @@ export async function exportData({ store = dataStore, now = new Date() } = {}) {
 
 export async function previewImport(input, { store = dataStore } = {}) {
   const imported = parseAndValidate(input);
-  validateLibraryRelationships(imported);
   const existing = await readAllData(store);
+  remapConfiguredRoots(imported, existing.noeuds, existing.configuration[0]);
+  validateLibraryRelationships(imported, existing.noeuds, existing.objectifs);
   return summarizeImport(existing, imported);
 }
 
 export async function importData(input, { store = dataStore } = {}) {
   const imported = parseAndValidate(input);
-  validateLibraryRelationships(imported);
   const timestamp = new Date().toISOString();
   const deviceId = await store.getDeviceId();
   imported.configuration = {
@@ -288,6 +344,8 @@ export async function importData(input, { store = dataStore } = {}) {
       if (remainingReads === 0 && !queuedWrites) {
         queuedWrites = true;
         try {
+          remapConfiguredRoots(imported, existing.noeuds, existing.configuration[0]);
+          validateLibraryRelationships(imported, existing.noeuds, existing.objectifs);
           const compared = summarizeImport(existing, imported);
           summary = compared.summary;
 

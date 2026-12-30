@@ -327,6 +327,41 @@ await test('exporte un JSON valide avec la date de sauvegarde', async () => {
     'Un export historique doit être migré pendant l’aperçu.');
 });
 
+await test('fusionne les catégories initiales d’une autre base sans dupliquer les racines', async () => {
+  const localName = `${databaseName}-roots-local`;
+  const remoteName = `${databaseName}-roots-remote`;
+  const localStore = createDataStore({ databaseName: localName });
+  const remoteStore = createDataStore({ databaseName: remoteName });
+  await Promise.all([localStore.initialize(), remoteStore.initialize()]);
+  const [localRoots, remoteRoots] = await Promise.all([
+    ensureInitialCategories({ store: localStore }),
+    ensureInitialCategories({ store: remoteStore })
+  ]);
+  const remoteTechnique = remoteRoots.find((node) => node.nom === 'Technique');
+  const subcategory = {
+    id: createUuid(), nom: 'Arpèges importés', parentId: remoteTechnique.id, niveau: 2,
+    reglage: 'base', ordre: 0, dateModif: new Date().toISOString(), supprime: false
+  };
+  await remoteStore.save('noeuds', subcategory);
+
+  const backup = await exportData({ store: remoteStore });
+  const preview = await previewImport(backup.data, { store: localStore });
+  assert(preview.summary.noeuds.ajoutes === 1,
+    'L’aperçu ne doit compter que la sous-catégorie, pas les racines initiales déjà présentes.');
+  await importData(backup.data, { store: localStore });
+
+  const importedNodes = await localStore.getAll('noeuds');
+  const activeRoots = importedNodes.filter((node) => node.parentId === null && !node.supprime);
+  const localTechnique = localRoots.find((node) => node.nom === 'Technique');
+  assert(activeRoots.length === 3, 'La fusion doit conserver une seule racine initiale de chaque type.');
+  assert((await localStore.getById('noeuds', subcategory.id)).parentId === localTechnique.id,
+    'La sous-catégorie importée doit être rattachée à la racine locale correspondante.');
+  assert((await localStore.getConfiguration()).categoriesParPartie.exercices === localTechnique.id,
+    'La configuration importée doit référencer la racine locale correspondante.');
+  await Promise.all([localStore.close(), remoteStore.close()]);
+  await Promise.all([deleteDatabase(localName), deleteDatabase(remoteName)]);
+});
+
 await test('valide et exporte les nouveaux champs et la table des objectifs', async () => {
   const schemaStoreName = `${databaseName}-schema-v2`;
   const schemaStore = createDataStore({ databaseName: schemaStoreName });
@@ -528,6 +563,35 @@ await test('crée les trois catégories principales une seule fois', async () =>
     && configuration.categoriesParPartie.repertoire
       === roots.find((node) => node.nom === 'Répertoire').id,
   'La configuration doit mémoriser les catégories associées aux parties.');
+});
+
+await test('fusionne les doublons des catégories initiales sans perdre leurs enfants', async () => {
+  const canonical = (await store.getAll('noeuds')).find((node) => node.nom === 'Technique');
+  const duplicate = {
+    ...canonical,
+    id: createUuid(),
+    ordre: canonical.ordre + 10,
+    dateModif: new Date().toISOString()
+  };
+  const child = {
+    ...canonical,
+    id: createUuid(),
+    nom: 'Sous-catégorie du doublon',
+    parentId: duplicate.id,
+    niveau: 2,
+    dateModif: new Date().toISOString()
+  };
+  await store.saveMany('noeuds', [duplicate, child]);
+  await ensureInitialCategories({ store });
+
+  const roots = (await store.getAll('noeuds'))
+    .filter((node) => node.parentId === null && !node.supprime);
+  assert(roots.filter((node) => node.nom === canonical.nom).length === 1,
+    'Une seule racine active portant le nom initial doit rester.');
+  assert((await store.getById('noeuds', duplicate.id)).supprime,
+    'Le doublon doit être conservé comme suppression logique.');
+  assert((await store.getById('noeuds', child.id)).parentId === canonical.id,
+    'Les enfants du doublon doivent être rattachés à la racine conservée.');
 });
 
 await test('fusionne une bibliothèque sans importer les sessions ni les réglages', async () => {

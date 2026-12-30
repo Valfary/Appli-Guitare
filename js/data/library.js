@@ -1,54 +1,74 @@
 import { createUuid } from './model.js';
 import { dataStore } from './database.js';
 
-const INITIAL_CATEGORIES = ['Échauffement', 'Technique', 'Répertoire'];
-
 function normalizeCategoryName(name) {
   return name.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLocaleLowerCase('fr');
 }
 
 export async function ensureInitialCategories({ store = dataStore, now = new Date() } = {}) {
   const nodes = await store.getAll('noeuds');
-  const knownNames = new Set(nodes
-    .filter((node) => node.parentId === null)
-    .map((node) => normalizeCategoryName(node.nom)));
   const createdAt = now.toISOString();
-  const missing = INITIAL_CATEGORIES
-    .filter((name) => !knownNames.has(normalizeCategoryName(name)))
-    .map((nom, ordre) => ({
-      id: createUuid(),
-      nom,
-      parentId: null,
-      niveau: 1,
-      reglage: 'herite',
-      ordre: nodes.length + ordre,
-      dateModif: createdAt,
-      supprime: false
-    }));
-
-  if (missing.length > 0) {
-    await store.saveMany('noeuds', missing);
-  }
-
   const configuration = await store.getConfiguration();
-  if (configuration) {
-    const activeRoots = [...nodes, ...missing]
-      .filter((node) => node.parentId === null && !node.supprime);
-    const defaults = {
-      echauffement: 'Échauffement',
-      exercices: 'Technique',
-      repertoire: 'Répertoire'
-    };
-    const categoriesParPartie = { ...configuration.categoriesParPartie };
-    for (const [part, name] of Object.entries(defaults)) {
-      const currentId = categoriesParPartie[part];
-      const currentCategoryExists = activeRoots.some((node) => node.id === currentId);
-      if (!currentCategoryExists) {
-        categoriesParPartie[part] = activeRoots
-          .find((node) => normalizeCategoryName(node.nom) === normalizeCategoryName(name))?.id ?? null;
-      }
+  const defaults = {
+    echauffement: 'Échauffement',
+    exercices: 'Technique',
+    repertoire: 'Répertoire'
+  };
+  const categoriesParPartie = { ...configuration?.categoriesParPartie };
+  const changedNodes = new Map();
+  const missing = [];
+
+  for (const [part, name] of Object.entries(defaults)) {
+    const configuredRoot = nodes.find((node) =>
+      node.id === categoriesParPartie[part] && node.parentId === null && !node.supprime);
+    const matches = nodes
+      .filter((node) => node.parentId === null && !node.supprime
+        && normalizeCategoryName(node.nom) === normalizeCategoryName(name));
+    let canonical = matches.find((node) => node.id === categoriesParPartie[part]);
+    if (!canonical) {
+      canonical = matches.sort((a, b) => a.ordre - b.ordre)[0];
+    }
+    if (!canonical) {
+      canonical = {
+        id: createUuid(),
+        nom: name,
+        parentId: null,
+        niveau: 1,
+        reglage: 'herite',
+        ordre: nodes.length,
+        dateModif: createdAt,
+        supprime: false
+      };
+      missing.push(canonical);
+      nodes.push(canonical);
+    }
+    if (!configuredRoot) {
+      categoriesParPartie[part] = canonical.id;
     }
 
+    for (const duplicate of matches) {
+      if (duplicate.id === canonical.id) continue;
+      changedNodes.set(duplicate.id, {
+        ...duplicate,
+        supprime: true,
+        dateModif: createdAt
+      });
+      for (const child of nodes.filter((node) => node.parentId === duplicate.id)) {
+        changedNodes.set(child.id, {
+          ...child,
+          parentId: canonical.id,
+          dateModif: createdAt
+        });
+      }
+    }
+  }
+
+  const nodesToSave = [...changedNodes.values(), ...missing];
+  if (nodesToSave.length > 0) {
+    await store.saveMany('noeuds', nodesToSave);
+  }
+
+  if (configuration) {
     const mappingChanged = Object.keys(defaults).some((part) =>
       categoriesParPartie[part] !== configuration.categoriesParPartie?.[part]);
     if (mappingChanged) {
