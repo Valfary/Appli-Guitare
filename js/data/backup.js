@@ -1,6 +1,7 @@
 import {
   DATA_STORES,
   ENTITY_STORES,
+  FORMAT_VERSION,
   validateExportData
 } from './model.js';
 import { dataStore } from './database.js';
@@ -71,7 +72,7 @@ function summarizeImport(existingByStore, imported) {
   return { summary, writes };
 }
 
-function validateLibraryRelationships(data, existingNodes = []) {
+function validateLibraryRelationships(data, existingNodes = [], existingObjectives = []) {
   const nodes = new Map([...existingNodes, ...data.noeuds].map((node) => [node.id, node]));
   for (const node of data.noeuds) {
     if (node.parentId === null) {
@@ -91,6 +92,15 @@ function validateLibraryRelationships(data, existingNodes = []) {
       throw new TypeError(`La famille de l’exercice « ${exercise.nom} » est absente ou n’est pas une famille.`);
     }
   }
+  const objectives = new Set([
+    ...(data.objectifs ?? []).map((objective) => objective.id),
+    ...existingObjectives.map((objective) => objective.id)
+  ]);
+  for (const piece of data.morceaux) {
+    if (piece.objectifId && !objectives.has(piece.objectifId)) {
+      throw new TypeError(`L’objectif du morceau « ${piece.titre} » est absent du fichier.`);
+    }
+  }
 }
 
 async function readAllData(store) {
@@ -105,10 +115,11 @@ const LIBRARY_STORES = ['noeuds', 'exercices', 'morceaux'];
 
 async function prepareLibraryImport(input, store) {
   const imported = parseAndValidate(input);
-  const [nodes, exercises, pieces] = await Promise.all(
-    LIBRARY_STORES.map((storeName) => store.getAll(storeName))
-  );
-  validateLibraryRelationships(imported, nodes);
+  const [nodes, exercises, pieces, objectives] = await Promise.all([
+    ...LIBRARY_STORES.map((storeName) => store.getAll(storeName)),
+    store.getAll('objectifs')
+  ]);
+  validateLibraryRelationships(imported, nodes, objectives);
   const existing = { noeuds: nodes, exercices: exercises, morceaux: pieces };
   const summary = {};
   const writes = {};
@@ -131,8 +142,9 @@ export async function previewLibraryImport(input, { store = dataStore } = {}) {
 
 export async function importLibraryData(input, { store = dataStore } = {}) {
   const imported = parseAndValidate(input);
+  const transactionStores = [...LIBRARY_STORES, 'objectifs', 'configuration'];
   const database = await store.open();
-  const transaction = database.transaction(LIBRARY_STORES, 'readwrite');
+  const transaction = database.transaction(transactionStores, 'readwrite');
   let operationError;
   const completion = new Promise((resolve, reject) => {
     transaction.oncomplete = () => resolve();
@@ -141,12 +153,13 @@ export async function importLibraryData(input, { store = dataStore } = {}) {
     transaction.onerror = () => reject(transaction.error || new Error('La fusion de la bibliothèque a échoué.'));
   });
 
-  let remainingReads = LIBRARY_STORES.length;
+  let remainingReads = transactionStores.length;
   let result;
   let writesQueued = false;
   const existing = {};
+  const timestamp = new Date().toISOString();
 
-  for (const storeName of LIBRARY_STORES) {
+  for (const storeName of transactionStores) {
     const objectStore = transaction.objectStore(storeName);
     const request = objectStore.getAll();
     request.onsuccess = () => {
@@ -158,7 +171,7 @@ export async function importLibraryData(input, { store = dataStore } = {}) {
 
       writesQueued = true;
       try {
-        validateLibraryRelationships(imported, existing.noeuds);
+        validateLibraryRelationships(imported, existing.noeuds, existing.objectifs);
         const prepared = {};
         result = {};
         for (const name of LIBRARY_STORES) {
@@ -176,6 +189,17 @@ export async function importLibraryData(input, { store = dataStore } = {}) {
             target.put(record);
           }
         }
+        const configuration = existing.configuration[0];
+        if (!configuration) {
+          operationError = new Error('La configuration locale est introuvable pendant l’import.');
+          transaction.abort();
+          return;
+        }
+        transaction.objectStore('configuration').put({
+          ...configuration,
+          dateDernierImport: timestamp,
+          cle: 'unique'
+        });
       } catch (error) {
         operationError = error;
         transaction.abort();
@@ -197,15 +221,14 @@ export async function exportData({ store = dataStore, now = new Date() } = {}) {
   const exportedAt = now.toISOString();
   await store.save('configuration', {
     ...configuration,
-    derniereSauvegarde: exportedAt,
-    dateModif: exportedAt
+    dateDernierExport: exportedAt
   });
 
   const data = await readAllData(store);
   const exportObject = {
-    versionFormat: configuration.versionFormat,
+    versionSchema: FORMAT_VERSION,
     dateExport: exportedAt,
-    idApp: await store.getDeviceId(),
+    appareilId: await store.getDeviceId(),
     ...Object.fromEntries(ENTITY_STORES.map((storeName) => [storeName, data[storeName]])),
     configuration: data.configuration[0]
   };
@@ -220,17 +243,28 @@ export async function exportData({ store = dataStore, now = new Date() } = {}) {
 
 export async function previewImport(input, { store = dataStore } = {}) {
   const imported = parseAndValidate(input);
+  validateLibraryRelationships(imported);
   const existing = await readAllData(store);
   return summarizeImport(existing, imported);
 }
 
 export async function importData(input, { store = dataStore } = {}) {
   const imported = parseAndValidate(input);
+  validateLibraryRelationships(imported);
+  const timestamp = new Date().toISOString();
+  const deviceId = await store.getDeviceId();
+  imported.configuration = {
+    ...imported.configuration,
+    appareilId: deviceId,
+    dateDernierImport: timestamp
+  };
   const database = await store.open();
   const transaction = database.transaction(DATA_STORES, 'readwrite');
+  let operationError;
   const completion = new Promise((resolve, reject) => {
     transaction.oncomplete = () => resolve();
-    transaction.onabort = () => reject(transaction.error || new Error('La fusion a été annulée.'));
+    transaction.onabort = () => reject(operationError || transaction.error
+      || new Error('La fusion a été annulée.'));
     transaction.onerror = () => reject(transaction.error || new Error('La fusion a échoué.'));
   });
 
@@ -253,20 +287,30 @@ export async function importData(input, { store = dataStore } = {}) {
 
       if (remainingReads === 0 && !queuedWrites) {
         queuedWrites = true;
-        const compared = summarizeImport(existing, imported);
-        summary = compared.summary;
+        try {
+          const compared = summarizeImport(existing, imported);
+          summary = compared.summary;
 
-        for (const entityStore of ENTITY_STORES) {
-          const target = transaction.objectStore(entityStore);
-          for (const record of compared.writes[entityStore]) {
-            target.put(record);
+          for (const entityStore of ENTITY_STORES) {
+            const target = transaction.objectStore(entityStore);
+            for (const record of compared.writes[entityStore]) {
+              target.put(record);
+            }
           }
-        }
-        if (compared.writes.configuration) {
+          const selectedConfiguration = compared.writes.configuration
+            ?? existing.configuration[0];
+          if (!selectedConfiguration) {
+            throw new TypeError('La configuration locale est absente pendant la fusion.');
+          }
           transaction.objectStore('configuration').put({
-            ...compared.writes.configuration,
+            ...selectedConfiguration,
+            appareilId: deviceId,
+            dateDernierImport: timestamp,
             cle: 'unique'
           });
+        } catch (error) {
+          operationError = error;
+          transaction.abort();
         }
       }
     };

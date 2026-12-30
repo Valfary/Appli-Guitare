@@ -51,10 +51,10 @@ function effectiveCoefficient(nodeId, nodes, configuration) {
   let node = byId.get(nodeId);
   while (node && !seen.has(node.id)) {
     seen.add(node.id);
-    if (node.reglage !== 'herite') return configuration.coefficientsPonderation[node.reglage] ?? 0;
+    if (node.reglage !== 'herite') return configuration.valeursReglages[node.reglage] ?? 0;
     node = node.parentId ? byId.get(node.parentId) : null;
   }
-  return configuration.coefficientsPonderation.base;
+  return configuration.valeursReglages.base;
 }
 
 export function removeSequence(session, sequenceId) {
@@ -113,6 +113,8 @@ export function addExercise(session, exercise, library, configuration) {
     nom: exercise.nom,
     familleNom: family.nom,
     force: exercise.force,
+    origine: 'ajout_manuel',
+    scoreAuTirage: null,
     explication: exercise.force ? 'Forcé (à revoir)' : 'Ajouté manuellement'
   };
   return recalculate(session, [...session.sequences, sequence]);
@@ -176,6 +178,7 @@ export function replaceExercise(session, sequenceId, scope, library, configurati
       familleNom: family.nom,
       dureePrevue: selected.duree,
       force: selected.force,
+      origine: 'remplacement',
       explication: selected.force ? 'Forcé (à revoir)' : `Remplacé dans la ${scope}`
     }
     : item));
@@ -203,6 +206,7 @@ export function replacePiece(session, sequenceId, pieces, history) {
       morceauId: selected.id,
       nom: selected.titre,
       force: selected.force,
+      origine: 'remplacement',
       explication: selected.force ? 'Forcé (à revoir)' : `Priorité ${selected.priorite}`
     }
     : item));

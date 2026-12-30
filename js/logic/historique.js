@@ -28,6 +28,14 @@ export function createManualSession({ date, dureeTotale, details = [], idFactory
     source: 'manuelle',
     dureeCible: dureeTotale,
     dureeTotale,
+    dureeReelle: dureeTotale,
+    heureDebut: null,
+    heureFin: null,
+    configUtilisee: null,
+    noteGlobale: null,
+    ressenti: null,
+    commentaire: '',
+    instrument: '',
     dateModif: timestamp,
     supprime: false
   };
@@ -80,6 +88,7 @@ export function updateHistorySession(session, { date, dureeTotale, timestamp }) 
     date: new Date(`${date}T12:00:00.000Z`).toISOString(),
     dureeCible: dureeTotale,
     dureeTotale,
+    dureeReelle: dureeTotale,
     dateModif: timestamp
   };
 }

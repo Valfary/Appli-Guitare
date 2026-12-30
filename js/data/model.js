@@ -1,8 +1,9 @@
-export const FORMAT_VERSION = 1;
+export const FORMAT_VERSION = 2;
 export const ENTITY_STORES = [
   'noeuds',
   'exercices',
   'morceaux',
+  'objectifs',
   'sessions',
   'sequences'
 ];
@@ -82,6 +83,21 @@ function assertNullableDate(value, label, { allowEmpty = false } = {}) {
   assert(isIsoUtc(value), `${label} doit être une date ISO 8601 UTC${allowEmpty ? ' ou vide' : ''}.`);
 }
 
+function assertNullableDateOnly(value, label) {
+  if (value === null || value === undefined || value === '') return;
+  assert(typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value),
+    `${label} doit être une date AAAA-MM-JJ ou vide.`);
+  const parsed = new Date(`${value}T12:00:00.000Z`);
+  assert(Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value,
+    `${label} doit être une date calendaire valide.`);
+}
+
+function assertNullableString(value, label) {
+  if (value !== null && value !== undefined) {
+    assertString(value, label, { allowEmpty: true });
+  }
+}
+
 function validateNode(record) {
   assertString(record.nom, 'noeud.nom');
   assert(record.parentId === null || isUuid(record.parentId), 'noeud.parentId doit être un UUID v4 ou null.');
@@ -89,6 +105,9 @@ function validateNode(record) {
   assert(['desactive', 'rare', 'base', 'frequent', 'herite'].includes(record.reglage),
     'noeud.reglage n’est pas une valeur de pondération reconnue.');
   assertNumber(record.ordre, 'noeud.ordre', { integer: true });
+  assertNullableString(record.description, 'noeud.description');
+  assertNullableString(record.couleur, 'noeud.couleur');
+  assert(typeof record.archive === 'boolean', 'noeud.archive doit être un booléen.');
 }
 
 function validateExercise(record) {
@@ -100,9 +119,23 @@ function validateExercise(record) {
   assert(typeof record.force === 'boolean', 'exercice.force doit être un booléen.');
   assertNullableDate(record.forceDepuis, 'exercice.forceDepuis', { allowEmpty: true });
   assertNullableInteger(record.tempoCible, 'exercice.tempoCible');
-  if (record.description !== undefined && record.description !== null) {
-    assertString(record.description, 'exercice.description', { allowEmpty: true });
+  assertString(record.description, 'exercice.description', { allowEmpty: true });
+  assertString(record.consigne, 'exercice.consigne', { allowEmpty: true });
+  assertNullableInteger(record.tempoDepart, 'exercice.tempoDepart');
+  assertNullableString(record.uniteTempo, 'exercice.uniteTempo');
+  assert(Array.isArray(record.tags) && record.tags.every((tag) => typeof tag === 'string'),
+    'exercice.tags doit être une liste de textes.');
+  assertNullableString(record.lienRessource, 'exercice.lienRessource');
+  assertNumber(record.ordre, 'exercice.ordre', { integer: true });
+  assert(['import', 'manuel'].includes(record.origine), 'exercice.origine doit être import ou manuel.');
+  assertNullableInteger(record.dureeMin, 'exercice.dureeMin');
+  assertNullableInteger(record.dureeMax, 'exercice.dureeMax');
+  if (record.dureeMin !== null && record.dureeMin !== undefined
+    && record.dureeMax !== null && record.dureeMax !== undefined) {
+    assert(record.dureeMin <= record.dureeMax, 'exercice.dureeMin ne peut pas dépasser dureeMax.');
   }
+  assert(record.exerciceSourceId === null || record.exerciceSourceId === undefined
+    || isUuid(record.exerciceSourceId), 'exercice.exerciceSourceId doit être un UUID v4 ou null.');
 }
 
 function validatePiece(record) {
@@ -116,18 +149,52 @@ function validatePiece(record) {
   assert(typeof record.force === 'boolean', 'morceau.force doit être un booléen.');
   assertNullableDate(record.forceDepuis, 'morceau.forceDepuis', { allowEmpty: true });
   assertNullableDate(record.derniereRevision, 'morceau.derniereRevision', { allowEmpty: true });
+  assertNullableDate(record.prochaineRevision, 'morceau.prochaineRevision', { allowEmpty: true });
   assertNullableInteger(record.intervalle, 'morceau.intervalle');
   if (record.facilite !== null && record.facilite !== undefined) {
     assertNumber(record.facilite, 'morceau.facilite');
   }
+  assertNullableString(record.sousStatut, 'morceau.sousStatut');
+  assertNullableString(record.tonalite, 'morceau.tonalite');
+  assertNullableInteger(record.dureeEstimee, 'morceau.dureeEstimee');
+  assertNullableInteger(record.tempoCible, 'morceau.tempoCible');
+  assertNullableDateOnly(record.dateDebut, 'morceau.dateDebut');
+  assertNullableDateOnly(record.echeance, 'morceau.echeance');
+  assert(record.objectifId === null || record.objectifId === undefined || isUuid(record.objectifId),
+    'morceau.objectifId doit être un UUID v4 ou null.');
+  assertNullableString(record.lienPartition, 'morceau.lienPartition');
+  assertNullableString(record.lienEnregistrement, 'morceau.lienEnregistrement');
+  assertNullableString(record.notes, 'morceau.notes');
+  assertNullableInteger(record.nbRevisions, 'morceau.nbRevisions');
+}
+
+function validateObjective(record) {
+  assertString(record.nom, 'objectif.nom');
+  assertNullableDateOnly(record.date, 'objectif.date');
+  assert(['examen', 'concert', 'programme', 'autre'].includes(record.type),
+    'objectif.type doit être examen, concert, programme ou autre.');
+  assertString(record.notes, 'objectif.notes', { allowEmpty: true });
 }
 
 function validateSession(record) {
   assert(isIsoUtc(record.date), 'session.date doit être une date ISO 8601 UTC.');
-  assert(['prevue', 'en_cours', 'realisee'].includes(record.statut), 'session.statut n’est pas reconnu.');
+  assert(['prevue', 'en_cours', 'realisee', 'abandonnee'].includes(record.statut),
+    'session.statut n’est pas reconnu.');
   assert(['app', 'manuelle'].includes(record.source), 'session.source n’est pas reconnu.');
   assertNumber(record.dureeCible, 'session.dureeCible');
   assertNumber(record.dureeTotale, 'session.dureeTotale');
+  assertNumber(record.dureeReelle, 'session.dureeReelle');
+  assertNullableDate(record.heureDebut, 'session.heureDebut', { allowEmpty: true });
+  assertNullableDate(record.heureFin, 'session.heureFin', { allowEmpty: true });
+  assert(record.configUtilisee === null || record.configUtilisee === undefined
+    || (typeof record.configUtilisee === 'object' && !Array.isArray(record.configUtilisee)),
+  'session.configUtilisee doit être un objet ou null.');
+  assert(record.noteGlobale === null || record.noteGlobale === undefined
+    || ['a_revoir', 'difficile', 'correct', 'maitrise'].includes(record.noteGlobale),
+  'session.noteGlobale n’est pas une notation reconnue.');
+  assertNullableString(record.ressenti, 'session.ressenti');
+  assertNullableString(record.commentaire, 'session.commentaire');
+  assertNullableString(record.instrument, 'session.instrument');
 }
 
 function validateSequence(record) {
@@ -143,39 +210,56 @@ function validateSequence(record) {
   assertNumber(record.ordre, 'sequence.ordre', { integer: true });
   assertNumber(record.dureePrevue, 'sequence.dureePrevue');
   assertNumber(record.dureeReelle, 'sequence.dureeReelle');
-  assert(['terminee', 'passee', 'a_faire'].includes(record.statut), 'sequence.statut n’est pas reconnu.');
+  assert(['terminee', 'passee', 'a_faire', 'interrompue'].includes(record.statut),
+    'sequence.statut n’est pas reconnu.');
   assert(record.note === null || record.note === undefined
     || ['a_revoir', 'difficile', 'correct', 'maitrise'].includes(record.note),
   'sequence.note n’est pas une notation reconnue.');
   assertString(record.commentaire, 'sequence.commentaire', { allowEmpty: true });
   assertNullableInteger(record.tempoAtteint, 'sequence.tempoAtteint');
   assert(isIsoUtc(record.date), 'sequence.date doit être une date ISO 8601 UTC.');
+  assertNullableInteger(record.tempoUtilise, 'sequence.tempoUtilise');
+  assertNullableDate(record.heureDebut, 'sequence.heureDebut', { allowEmpty: true });
+  assertNullableDate(record.heureFin, 'sequence.heureFin', { allowEmpty: true });
+  assert(['tirage', 'force', 'ajout_manuel', 'remplacement'].includes(record.origine),
+    'sequence.origine n’est pas reconnue.');
+  if (record.scoreAuTirage !== null && record.scoreAuTirage !== undefined) {
+    assertNumber(record.scoreAuTirage, 'sequence.scoreAuTirage');
+  }
+  assert(record.remplaceeParId === null || record.remplaceeParId === undefined
+    || isUuid(record.remplaceeParId), 'sequence.remplaceeParId doit être un UUID v4 ou null.');
 }
 
 function validateConfiguration(record) {
-  assert(record.versionFormat === FORMAT_VERSION, 'configuration.versionFormat n’est pas pris en charge.');
+  assert(record.versionSchema === FORMAT_VERSION, 'configuration.versionSchema n’est pas pris en charge.');
+  assert(isUuid(record.appareilId), 'configuration.appareilId doit être un UUID v4.');
+  assertNullableDate(record.dateDernierExport, 'configuration.dateDernierExport');
+  assertNullableDate(record.dateDernierImport, 'configuration.dateDernierImport');
 
-  const weights = record.coefficientsPonderation;
+  const weights = record.valeursReglages;
   assert(weights && typeof weights === 'object', 'configuration.coefficientsPonderation est manquant.');
   for (const setting of ['desactive', 'rare', 'base', 'frequent']) {
     assertNumber(weights[setting], `configuration.coefficientsPonderation.${setting}`);
   }
 
-  assert(Array.isArray(record.durees) && record.durees.length > 0,
-    'configuration.durees doit être une liste non vide.');
+  const partsByDuration = record.partsParDuree;
+  assert(partsByDuration && typeof partsByDuration === 'object',
+    'configuration.partsParDuree est manquant.');
+  const configuredDurations = Object.keys(partsByDuration).map(Number);
+  assert(configuredDurations.length > 0,
+    'configuration.partsParDuree doit contenir au moins une durée.');
   const durations = new Set();
-  for (const duration of record.durees) {
+  for (const duration of configuredDurations) {
     assertNumber(duration, 'configuration.durees', { integer: true, minimum: 1 });
     assert(!durations.has(duration), 'configuration.durees ne peut pas contenir de doublon.');
     durations.add(duration);
   }
 
-  assert(record.parts && typeof record.parts === 'object', 'configuration.parts est manquant.');
   for (const duration of durations) {
-    const parts = record.parts[duration];
-    assert(parts && typeof parts === 'object', `configuration.parts.${duration} est manquant.`);
+    const parts = partsByDuration[duration];
+    assert(parts && typeof parts === 'object', `configuration.partsParDuree.${duration} est manquant.`);
     for (const part of ['echauffement', 'exercices', 'repertoire']) {
-      assertNumber(parts[part], `configuration.parts.${duration}.${part}`);
+      assertNumber(parts[part], `configuration.partsParDuree.${duration}.${part}`);
     }
     const sum = parts.echauffement + parts.exercices + parts.repertoire;
     assert(sum === duration, `Les parts de la durée ${duration} doivent totaliser ${duration} minutes.`);
@@ -204,21 +288,130 @@ function validateConfiguration(record) {
   assert(ageFactor && typeof ageFactor === 'object', 'configuration.facteurAnciennete est manquant.');
   assertNumber(ageFactor.joursParIncrement, 'configuration.facteurAnciennete.joursParIncrement', { minimum: 1 });
   assertNumber(ageFactor.plafond, 'configuration.facteurAnciennete.plafond', { minimum: 1 });
-  assertNullableDate(record.derniereSauvegarde, 'configuration.derniereSauvegarde');
   assertNumber(record.rappelSauvegardeJours, 'configuration.rappelSauvegardeJours', {
     integer: true,
     minimum: 1
   });
+  assert(['proportionnel', 'ordre', 'aleatoire'].includes(record.ordreTirageSousCategories),
+    'configuration.ordreTirageSousCategories n’est pas reconnu.');
+  assert(record.echelleNotes && typeof record.echelleNotes === 'object',
+    'configuration.echelleNotes est manquant.');
+  for (const rating of ['a_revoir', 'difficile', 'correct', 'maitrise']) {
+    assertString(record.echelleNotes[rating], `configuration.echelleNotes.${rating}`);
+  }
 }
 
 const validators = {
   noeuds: validateNode,
   exercices: validateExercise,
   morceaux: validatePiece,
+  objectifs: validateObjective,
   sessions: validateSession,
   sequences: validateSequence,
   configuration: validateConfiguration
 };
+
+export function withSchemaDefaults(storeName, record) {
+  switch (storeName) {
+    case 'noeuds':
+      return {
+        description: '',
+        couleur: null,
+        archive: false,
+        ...record
+      };
+    case 'exercices':
+      return {
+        description: '',
+        consigne: record.description ?? '',
+        tempoDepart: null,
+        uniteTempo: '',
+        tags: [],
+        lienRessource: '',
+        ordre: 0,
+        origine: 'manuel',
+        dureeMin: null,
+        dureeMax: null,
+        exerciceSourceId: null,
+        ...record
+      };
+    case 'morceaux':
+      return {
+        sousStatut: '',
+        tonalite: '',
+        dureeEstimee: null,
+        tempoCible: null,
+        dateDebut: '',
+        echeance: '',
+        objectifId: null,
+        lienPartition: '',
+        lienEnregistrement: '',
+        notes: '',
+        prochaineRevision: null,
+        nbRevisions: 0,
+        ...record
+      };
+    case 'objectifs':
+      return {
+        date: '',
+        type: 'autre',
+        notes: '',
+        ...record
+      };
+    case 'sessions':
+      return {
+        heureDebut: null,
+        heureFin: null,
+        dureeReelle: record.dureeTotale ?? 0,
+        dureeTotale: record.dureeReelle ?? 0,
+        configUtilisee: null,
+        noteGlobale: null,
+        ressenti: null,
+        commentaire: '',
+        instrument: '',
+        ...record
+      };
+    case 'sequences':
+      return {
+        tempoUtilise: null,
+        heureDebut: null,
+        heureFin: null,
+        origine: 'tirage',
+        scoreAuTirage: null,
+        remplaceeParId: null,
+        ...record
+      };
+    case 'configuration': {
+      const partsParDuree = record.partsParDuree ?? record.parts;
+      const valeursReglages = record.valeursReglages ?? record.coefficientsPonderation;
+      const normalized = {
+        ...record,
+        versionSchema: FORMAT_VERSION,
+        appareilId: record.appareilId ?? createUuid(),
+        dateDernierExport: record.dateDernierExport ?? record.derniereSauvegarde ?? null,
+        dateDernierImport: record.dateDernierImport ?? null,
+        partsParDuree,
+        valeursReglages,
+        ordreTirageSousCategories: record.ordreTirageSousCategories ?? 'proportionnel',
+        echelleNotes: {
+          a_revoir: 'À revoir',
+          difficile: 'Difficile',
+          correct: 'Correct',
+          maitrise: 'Maîtrisé',
+          ...record.echelleNotes
+        },
+      };
+      delete normalized.versionFormat;
+      delete normalized.coefficientsPonderation;
+      delete normalized.durees;
+      delete normalized.parts;
+      delete normalized.derniereSauvegarde;
+      return normalized;
+    }
+    default:
+      throw new TypeError(`Type d’entité inconnu : ${storeName}.`);
+  }
+}
 
 export function validateRecord(storeName, record) {
   const validate = validators[storeName];
@@ -243,17 +436,40 @@ export function validateRecords(storeName, records) {
 
 export function validateExportData(data) {
   assert(data && typeof data === 'object' && !Array.isArray(data), 'Le fichier doit contenir un objet JSON.');
-  assert(Number.isInteger(data.versionFormat), 'versionFormat doit être un nombre entier.');
-  assert(data.versionFormat <= FORMAT_VERSION,
-    `Ce fichier utilise le format ${data.versionFormat}, plus récent que celui de l’application (${FORMAT_VERSION}).`);
-  assert(data.versionFormat >= FORMAT_VERSION,
-    `Le format ${data.versionFormat} est antérieur au premier format pris en charge (${FORMAT_VERSION}) ; aucune migration correspondante n’est définie.`);
-  assert(isIsoUtc(data.dateExport), 'dateExport doit être une date ISO 8601 UTC.');
-  assert(isUuid(data.idApp), 'idApp doit être un UUID v4.');
+  const sourceVersion = data.versionSchema ?? data.versionFormat;
+  assert(Number.isInteger(sourceVersion), 'versionSchema doit être un nombre entier.');
+  assert(sourceVersion <= FORMAT_VERSION,
+    `Ce fichier utilise le format ${sourceVersion}, plus récent que celui de l’application (${FORMAT_VERSION}).`);
+  assert(sourceVersion >= 1,
+    `Le format ${sourceVersion} est antérieur au premier format pris en charge ; aucune migration correspondante n’est définie.`);
+  const exportDate = data.dateExport;
+  const deviceId = data.appareilId ?? data.idApp;
+  assert(isIsoUtc(exportDate), 'dateExport doit être une date ISO 8601 UTC.');
+  assert(isUuid(deviceId), 'appareilId doit être un UUID v4.');
 
+  const normalized = {
+    ...data,
+    versionSchema: FORMAT_VERSION,
+    appareilId: deviceId,
+    objectifs: data.objectifs ?? [],
+    configuration: {
+      ...withSchemaDefaults('configuration', data.configuration),
+      appareilId: deviceId
+    }
+  };
+  delete normalized.versionFormat;
+  delete normalized.idApp;
   for (const storeName of ENTITY_STORES) {
-    validateRecords(storeName, data[storeName]);
+    const records = normalized[storeName] ?? [];
+    assert(Array.isArray(records), `${storeName} doit être une liste.`);
+    normalized[storeName] = records.map((record) => withSchemaDefaults(storeName, record));
+    validateRecords(storeName, normalized[storeName]);
   }
-  validateRecords('configuration', [data.configuration]);
-  return data;
+  validateRecords('configuration', [normalized.configuration]);
+  const objectiveIds = new Set(normalized.objectifs.map((objective) => objective.id));
+  for (const piece of normalized.morceaux) {
+    assert(piece.objectifId === null || objectiveIds.has(piece.objectifId),
+      `L’objectif du morceau « ${piece.titre} » est absent du fichier.`);
+  }
+  return normalized;
 }

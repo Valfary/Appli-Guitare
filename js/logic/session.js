@@ -43,7 +43,7 @@ function effectiveSetting(nodeId, tree) {
 
 function coefficientFor(nodeId, tree, configuration) {
   const setting = effectiveSetting(nodeId, tree);
-  return configuration.coefficientsPonderation[setting] ?? 0;
+  return configuration.valeursReglages[setting] ?? 0;
 }
 
 export function getExercisePart(familyId, nodes, configuration) {
@@ -119,6 +119,8 @@ function makeExerciseSequence(exercise, family, part, forced) {
     nom: exercise.nom,
     familleNom: family.nom,
     force: forced,
+    origine: forced ? 'force' : 'tirage',
+    scoreAuTirage: null,
     explication: forced ? 'Forcé (à revoir)' : null
   };
 }
@@ -139,6 +141,8 @@ function makePieceSequence(piece, duration, forced) {
     nom: piece.titre,
     familleNom: '',
     force: forced,
+    origine: forced ? 'force' : 'tirage',
+    scoreAuTirage: null,
     explication: forced ? 'Forcé (à revoir)' : `Priorité ${piece.priorite}`
   };
 }
@@ -407,10 +411,11 @@ function updatePartSummary(parts, part, sequence) {
 }
 
 export function genererSession(duree, bibliotheque, historique, configuration, { random = Math.random } = {}) {
-  if (!configuration.durees.includes(duree)) {
+  const configuredDurations = Object.keys(configuration.partsParDuree ?? {}).map(Number);
+  if (!configuredDurations.includes(duree)) {
     throw new RangeError(`La durée ${duree} min n’est pas proposée dans la configuration.`);
   }
-  const configuredParts = configuration.parts[duree];
+  const configuredParts = configuration.partsParDuree[duree];
   if (!configuredParts) {
     throw new Error(`La répartition de la séance de ${duree} min est absente de la configuration.`);
   }

@@ -1,6 +1,6 @@
 # Cahier des charges – Application de sessions de guitare (usage personnel)
 
-Version du document : 1.1 – 29/12/2026 (pondération et notation séparées, forçage « à revoir »)
+Version du document : 1.2 – 30/12/2026 (schéma étendu, objectifs et export versionné)
 Destinataire : assistant de développement IA (et relecture par l'utilisateur)
 
 ---
@@ -77,37 +77,40 @@ Les champs de données de V1.5 et V2 existent dès la V1 (voir section 5), même
 Règles communes à toute entité : `id` (UUID v4), `dateModif` (ISO 8601 UTC), `supprime` (booléen, suppression logique pour que la fusion propage les suppressions). Aucune suppression physique en V1.
 
 ### 5.1 Nœud (catégorie, sous-catégorie, famille)
-Arbre générique : `id`, `nom`, `parentId` (null pour la racine), `niveau` (1 catégorie, 2 sous-catégorie, 3 famille), `reglage` (pondération : `desactive` | `rare` | `base` | `frequent` | `herite`), `ordre`, `dateModif`, `supprime`.
+Arbre générique : `id`, `nom`, `parentId` (null pour la racine), `niveau` (1 catégorie, 2 sous-catégorie, 3 famille), `reglage` (pondération : `desactive` | `rare` | `base` | `frequent` | `herite`), `ordre`, `description`, `couleur` (facultative), `archive`, `dateModif`, `supprime`.
 Exemple : Technique > Arpèges > Arpèges 4 notes (famille) > exercice « pima ».
 Catégories initiales : Échauffement, Technique, Répertoire, Études (optionnelle), Entretien du répertoire (optionnelle). Les catégories sont des données, pas du code.
 
 ### 5.2 Exercice
-`id`, `nom`, `familleId`, `duree` (minutes, 2 à 5, fixe, définie à la création), `actif` (booléen), `force` (booléen, défaut faux), `forceDepuis` (date du forçage, vide si non forcé), `tempoCible` (entier ou vide, V2), `description` (texte libre facultatif), `dateModif`, `supprime`.
+`id`, `nom`, `familleId`, `duree` (minutes, 2 à 5, fixe en V1), `actif` (booléen), `force` (booléen, défaut faux), `forceDepuis` (date du forçage, vide si non forcé), `consigne` (texte d’explication), `description` (alias historique de la consigne), `tempoCible`, `tempoDepart`, `uniteTempo` (ex. noire, croche), `tags` (liste libre), `lienRessource`, `ordre`, `origine` (`import` | `manuel`), `dureeMin`, `dureeMax` (vides en V1, pour les durées libres futures), `exerciceSourceId` (variante dérivée de, facultatif), `dateModif`, `supprime`.
 Chaque variante (ex. pima, piam, pmia) est un exercice autonome avec son propre historique.
 
 ### 5.3 Morceau
-`id`, `titre`, `compositeur` (facultatif), `statut` (`backlog` | `en_cours` | `entretien`), `priorite` (entier, manuelle), `force` (booléen, défaut faux), `forceDepuis` (date), `derniereRevision` (date, V2), `intervalle` (jours, V2), `facilite` (V2), `dateModif`, `supprime`.
+`id`, `titre`, `compositeur` (facultatif), `statut` (`backlog` | `en_cours` | `entretien`), `sousStatut` (niveau d’avancement), `priorite` (entier, manuelle), `tonalite`, `dureeEstimee`, `tempoCible`, `dateDebut`, `echeance`, `objectifId` (facultatif), `lienPartition`, `lienEnregistrement`, `notes`, `force` (booléen, défaut faux), `forceDepuis` (date), `facilite`, `intervalle` (jours), `prochaineRevision`, `derniereRevision`, `nbRevisions` (champs d’entretien V2), `dateModif`, `supprime`.
 
-### 5.4 Session
-`id`, `date`, `statut` (`prevue` | `en_cours` | `realisee`), `source` (`app` | `manuelle`), `dureeCible` (minutes demandées), `dureeTotale` (minutes réellement jouées), `dateModif`, `supprime`.
+### 5.4 Objectif
+`id`, `nom`, `date` (facultative), `type` (`examen` | `concert` | `programme` | `autre`), `notes`, `dateModif`, `supprime`. L’entité est prévue dès la V1 pour relier les morceaux à une échéance ; aucun écran de gestion n’est requis avant une étape ultérieure.
+
+### 5.5 Session
+`id`, `date`, `heureDebut`, `heureFin`, `statut` (`prevue` | `en_cours` | `realisee` | `abandonnee`), `source` (`app` | `manuelle`), `dureeCible`, `dureeReelle` (alias historique : `dureeTotale`), `configUtilisee` (copie des parts appliquées), `noteGlobale` (facultative), `ressenti` (énergie ou fatigue, facultatif), `commentaire`, `instrument` (facultatif), `dateModif`, `supprime`.
 Le statut `en_cours` permet de reprendre une session après fermeture accidentelle. Une session générée n'est enregistrée qu'au clic sur « Commencer » (ou lors de la planification en V1.5).
 
-### 5.5 Séquence réalisée
-`id`, `sessionId`, `type` (`exercice` | `morceau`), `exerciceId` ou `morceauId`, `partie` (`echauffement` | `exercices` | `repertoire`), `ordre`, `dureePrevue`, `dureeReelle`, `statut` (`terminee` | `passee` | `a_faire`), `note` (notation : `a_revoir` | `difficile` | `correct` | `maitrise`, ou vide), `commentaire` (texte libre), `tempoAtteint` (entier facultatif), `date`, `dateModif`, `supprime`.
+### 5.6 Séquence réalisée
+`id`, `sessionId`, `type` (`exercice` | `morceau`), `exerciceId` ou `morceauId`, `partie` (`echauffement` | `exercices` | `repertoire`), `ordre`, `dureePrevue`, `dureeReelle`, `statut` (`terminee` | `passee` | `interrompue` | `a_faire`), `note` (notation textuelle : `a_revoir` | `difficile` | `correct` | `maitrise`, ou vide), `commentaire`, `tempoUtilise`, `tempoAtteint`, `heureDebut`, `heureFin`, `origine` (`tirage` | `force` | `ajout_manuel` | `remplacement`), `scoreAuTirage` (facultatif), `remplaceeParId` (facultatif), `date`, `dateModif`, `supprime`.
 Le feedback est stocké sur la séquence réalisée, pas sur l'exercice, afin de conserver l'historique complet.
 Pour une session saisie manuellement : possibilité de ne renseigner que la date et la durée totale, sans séquences détaillées.
 
-### 5.5 bis Distinction pondération / notation
+### 5.6 bis Distinction pondération / notation
 Deux notions distinctes, avec des libellés distincts, enregistrés sous forme de texte (jamais de chiffres) :
 - **Pondération** (fréquence souhaitée, fixée à l'avance par l'utilisateur sur un nœud) : désactivé, rare, base, fréquent.
 - **Notation** (ressenti après une séquence jouée) : à revoir, difficile, correct, maîtrisé.
 Les coefficients numériques n'existent que dans la configuration.
 
-### 5.6 Configuration (une seule entité)
-- `versionFormat` (entier, pour les migrations).
-- `coefficientsPonderation` : désactivé = 0, rare = 0,3, base = 1, fréquent = 3 (modifiables).
-- `durees` proposées : 20, 30, 45, 60, 90.
-- `parts` par durée (minutes) :
+### 5.7 Configuration (une seule entité)
+- `versionSchema` (entier, pour les migrations), `appareilId` (UUID v4 stable).
+- `dateDernierExport`, `dateDernierImport`.
+- `valeursReglages` : désactivé = 0, rare = 0,3, base = 1, fréquent = 3 (modifiables).
+- `partsParDuree` (minutes) :
 
 | Durée | Échauffement | Exercices | Répertoire |
 |---|---|---|---|
@@ -119,9 +122,11 @@ Les coefficients numériques n'existent que dans la configuration.
 
 - `plafondFamille` : 10 minutes par session.
 - `tolerance` : ±1 minute par partie.
+- `ordreTirageSousCategories` (défaut `proportionnel`).
+- `echelleNotes` : libellés de notation textuels.
 - `facteursNotation` (V1.5) : à revoir = 4,0 ; difficile = 3,0 ; correct = 1,5 ; maîtrisé = 0,7 ; sans note = 1,0. Le facteur « à revoir » ne sert que si le forçage a été levé (par exemple exercice désactivé), le forçage assurant déjà la priorité.
 - `facteurAnciennete` (V1.5) : 1 + min(jours depuis dernier passage / 14, 2), soit un plafond de 3,0. Jamais joué = 3,0 (plafond).
-- `derniereSauvegarde` (date), `rappelSauvegardeJours` (défaut 7).
+- `rappelSauvegardeJours` (défaut 7).
 
 ## 6. Règles de génération de session
 
@@ -189,12 +194,12 @@ Export JSON, import JSON, date de la dernière sauvegarde, rappel de sauvegarde,
 
 ## 8. Export, import et fusion
 
-- **Export** : un seul fichier JSON horodaté (`guitare-AAAA-MM-JJ.json`) contenant toutes les entités et la configuration, avec `versionFormat`, `dateExport` et identifiant d'appareil.
+- **Export** : un seul fichier JSON horodaté (`guitare-AAAA-MM-JJ.json`) contenant toutes les tables (`noeuds`, `exercices`, `morceaux`, `objectifs`, `sessions`, `sequences`) et la configuration, avec `versionSchema`, `dateExport` et `appareilId`.
 - **Import** : lecture du fichier, validation du format et de la version, aperçu (nombre d'éléments ajoutés et modifiés), puis confirmation.
 - **Fusion** : union des éléments par `id` ; si un même `id` existe des deux côtés, conserver celui dont `dateModif` est la plus récente ; les éléments `supprime` se propagent. Aucune suppression physique. Les sessions et séquences sont dédoublonnées par `id`.
 - **Configuration** : la plus récente (par `dateModif`) l'emporte.
 - **Import initial de bibliothèque** : le même format permet de charger en une fois les familles et ~100 variantes préparées à l'avance avec l'IA.
-- **Migration** : si `versionFormat` est plus ancien, le migrer avant fusion ; refuser un fichier d'une version plus récente que l'application.
+- **Migration** : si `versionSchema` est plus ancien, le migrer avant fusion ; refuser un fichier d'une version plus récente que l'application. Les anciens exports `versionFormat` / `idApp` sont acceptés et migrés à l’import.
 - **Sauvegarde** : rappel affiché si la dernière sauvegarde dépasse `rappelSauvegardeJours`. Transport du fichier via le cloud personnel de l'utilisateur et l'application Fichiers de l'iPhone.
 
 ## 9. Statistiques et calendrier (V1.5)

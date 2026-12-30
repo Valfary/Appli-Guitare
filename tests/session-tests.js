@@ -416,7 +416,7 @@ await test('remplace un morceau par le morceau forcé le plus ancien', () => {
 await test('signale une répartition absente dans la configuration', () => {
   const invalidConfiguration = {
     ...configuration,
-    durees: [...configuration.durees, 75]
+    partsParDuree: { ...configuration.partsParDuree, 75: undefined }
   };
   let thrown = false;
   try {

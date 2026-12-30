@@ -1,23 +1,28 @@
 import { createUuid } from './model.js';
 
 export function createDefaultConfiguration(dateModif = new Date().toISOString()) {
+  const coefficientsPonderation = {
+    desactive: 0,
+    rare: 0.3,
+    base: 1,
+    frequent: 3
+  };
+  const parts = {
+    20: { echauffement: 5, exercices: 10, repertoire: 5 },
+    30: { echauffement: 5, exercices: 15, repertoire: 10 },
+    45: { echauffement: 10, exercices: 15, repertoire: 20 },
+    60: { echauffement: 10, exercices: 20, repertoire: 30 },
+    90: { echauffement: 10, exercices: 30, repertoire: 50 }
+  };
   return {
     id: createUuid(),
-    versionFormat: 1,
-    coefficientsPonderation: {
-      desactive: 0,
-      rare: 0.3,
-      base: 1,
-      frequent: 3
-    },
-    durees: [20, 30, 45, 60, 90],
-    parts: {
-      20: { echauffement: 5, exercices: 10, repertoire: 5 },
-      30: { echauffement: 5, exercices: 15, repertoire: 10 },
-      45: { echauffement: 10, exercices: 15, repertoire: 20 },
-      60: { echauffement: 10, exercices: 20, repertoire: 30 },
-      90: { echauffement: 10, exercices: 30, repertoire: 50 }
-    },
+    versionSchema: 2,
+    appareilId: createUuid(),
+    dateDernierExport: null,
+    dateDernierImport: null,
+    valeursReglages: { ...coefficientsPonderation },
+    partsParDuree: Object.fromEntries(Object.entries(parts)
+      .map(([duration, values]) => [duration, { ...values }])),
     categoriesParPartie: {
       echauffement: null,
       exercices: null,
@@ -36,7 +41,13 @@ export function createDefaultConfiguration(dateModif = new Date().toISOString())
       joursParIncrement: 14,
       plafond: 3
     },
-    derniereSauvegarde: null,
+    ordreTirageSousCategories: 'proportionnel',
+    echelleNotes: {
+      a_revoir: 'À revoir',
+      difficile: 'Difficile',
+      correct: 'Correct',
+      maitrise: 'Maîtrisé'
+    },
     rappelSauvegardeJours: 7,
     dateModif,
     supprime: false

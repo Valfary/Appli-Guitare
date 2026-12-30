@@ -40,11 +40,11 @@ async function test(name, callback) {
   results.append(item);
 }
 
-function makeExercise(id, dateModif, supprime = false) {
+function makeExercise(id, dateModif, supprime = false, familyId = createUuid()) {
   return {
     id,
     nom: 'Arpège de test',
-    familleId: createUuid(),
+    familleId: familyId,
     duree: 3,
     actif: true,
     force: false,
@@ -65,17 +65,99 @@ function deleteDatabase(name) {
   });
 }
 
+function createLegacyDatabase(name, configuration, node, exercise, deviceId) {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(name, 1);
+    request.onupgradeneeded = () => {
+      const database = request.result;
+      for (const storeName of ['noeuds', 'exercices', 'morceaux', 'sessions', 'sequences']) {
+        database.createObjectStore(storeName, { keyPath: 'id' });
+      }
+      database.createObjectStore('configuration', { keyPath: 'cle' });
+      database.createObjectStore('meta', { keyPath: 'id' });
+      const transaction = request.transaction;
+      transaction.objectStore('configuration').put({ ...configuration, cle: 'unique' });
+      transaction.objectStore('meta').put({ id: 'app', deviceId });
+      transaction.objectStore('noeuds').put(node);
+      transaction.objectStore('exercices').put(exercise);
+    };
+    request.onsuccess = () => {
+      request.result.close();
+      resolve();
+    };
+    request.onerror = () => reject(request.error || new Error('Création de la base historique impossible.'));
+  });
+}
+
 await test('initialise les valeurs par défaut et conserve l’identifiant d’appareil', async () => {
   await store.initialize();
   const firstDeviceId = await store.getDeviceId();
   const config = await store.getConfiguration();
   await store.close();
   await store.initialize();
-  assert(config.versionFormat === 1, 'versionFormat doit être 1.');
-  assert(config.coefficientsPonderation.rare === 0.3, 'Le coefficient rare par défaut est absent.');
-  assert(config.parts[90].repertoire === 50, 'Les parts de 90 minutes sont incorrectes.');
+  assert(config.versionSchema === 2, 'versionSchema doit être 2.');
+  assert(config.valeursReglages.rare === 0.3, 'Le coefficient rare par défaut est absent.');
+  assert(config.partsParDuree[90].repertoire === 50, 'Les parts de 90 minutes sont incorrectes.');
   assert(config.rappelSauvegardeJours === 7, 'Le rappel de sauvegarde par défaut est incorrect.');
   assert(firstDeviceId === await store.getDeviceId(), 'L’identifiant d’appareil doit rester stable.');
+});
+
+await test('migre le schéma IndexedDB v1 sans perdre les anciennes données', async () => {
+  const legacyName = `${databaseName}-legacy-v1`;
+  const timestamp = new Date().toISOString();
+  const modernConfiguration = createDefaultConfiguration(timestamp);
+  const legacyConfiguration = {
+    ...modernConfiguration,
+    versionFormat: 1,
+    coefficientsPonderation: modernConfiguration.valeursReglages,
+    durees: Object.keys(modernConfiguration.partsParDuree).map(Number),
+    parts: modernConfiguration.partsParDuree,
+    derniereSauvegarde: null,
+    cle: 'unique'
+  };
+  for (const field of [
+    'versionSchema',
+    'appareilId',
+    'dateDernierExport',
+    'dateDernierImport',
+    'valeursReglages',
+    'partsParDuree',
+    'ordreTirageSousCategories',
+    'echelleNotes'
+  ]) {
+    delete legacyConfiguration[field];
+  }
+  const node = {
+    id: createUuid(), nom: 'Ancienne catégorie', parentId: null, niveau: 1,
+    reglage: 'base', ordre: 0, dateModif: timestamp, supprime: false
+  };
+  const exercise = {
+    id: createUuid(), nom: 'Ancien exercice', familleId: createUuid(), duree: 3,
+    actif: true, force: false, forceDepuis: '', tempoCible: null, description: 'Consigne historique',
+    dateModif: timestamp, supprime: false
+  };
+  const legacyDeviceId = createUuid();
+  await createLegacyDatabase(legacyName, legacyConfiguration, node, exercise, legacyDeviceId);
+
+  const migratedStore = createDataStore({ databaseName: legacyName });
+  await migratedStore.initialize();
+  const migratedNode = await migratedStore.getById('noeuds', node.id);
+  const migratedExercise = await migratedStore.getById('exercices', exercise.id);
+  const migratedConfiguration = await migratedStore.getConfiguration();
+  const database = await migratedStore.open();
+  assert(database.objectStoreNames.contains('objectifs'),
+    'La migration doit créer le magasin objectifs.');
+  assert(migratedNode.archive === false && migratedNode.description === '',
+    'Les valeurs ajoutées au nœud doivent être initialisées.');
+  assert(migratedExercise.consigne === exercise.description
+    && Array.isArray(migratedExercise.tags) && migratedExercise.ordre === 0,
+  'Les nouvelles valeurs de l’exercice doivent être initialisées sans perte de description.');
+  assert(migratedConfiguration.versionSchema === 2
+    && migratedConfiguration.appareilId === legacyDeviceId
+    && migratedConfiguration.partsParDuree[30].repertoire === 10,
+  'La configuration historique doit être migrée et liée à l’identifiant local.');
+  await migratedStore.close();
+  await deleteDatabase(legacyName);
 });
 
 await test('valide les entités et refuse un exercice de plus de cinq minutes', async () => {
@@ -205,14 +287,96 @@ await test('conserve les séances et séquences supprimées logiquement', async 
 
 await test('exporte un JSON valide avec la date de sauvegarde', async () => {
   const date = new Date();
+  const configBeforeExport = await store.getConfiguration();
   const backup = await exportData({ store, now: date });
   const decoded = JSON.parse(backup.content);
   assert(backup.filename === `guitare-${date.toISOString().slice(0, 10)}.json`, 'Le nom du fichier est incorrect.');
-  assert(decoded.idApp === await store.getDeviceId(), 'L’identifiant d’appareil n’est pas exporté.');
-  assert(decoded.configuration.derniereSauvegarde === date.toISOString(), 'La sauvegarde n’est pas datée.');
+  assert(decoded.appareilId === await store.getDeviceId(), 'L’identifiant d’appareil n’est pas exporté.');
+  assert(decoded.configuration.dateDernierExport === date.toISOString(), 'La sauvegarde n’est pas datée.');
+  assert(decoded.configuration.dateModif === configBeforeExport.dateModif,
+    'La date de sauvegarde ne doit pas faire paraître les réglages plus récents.');
   assert(Array.isArray(decoded.sequences), 'La liste des séquences est absente.');
   const preview = await previewImport(backup.content, { store });
   assert(preview.summary.totalInchanges === 1, 'La prévisualisation JSON doit compter la configuration inchangée.');
+
+  const legacy = JSON.parse(JSON.stringify(decoded));
+  legacy.versionFormat = 1;
+  legacy.idApp = legacy.appareilId;
+  delete legacy.versionSchema;
+  delete legacy.appareilId;
+  delete legacy.objectifs;
+  legacy.configuration.versionFormat = 1;
+  legacy.configuration.coefficientsPonderation = legacy.configuration.valeursReglages;
+  legacy.configuration.durees = Object.keys(legacy.configuration.partsParDuree).map(Number);
+  legacy.configuration.parts = legacy.configuration.partsParDuree;
+  legacy.configuration.derniereSauvegarde = legacy.configuration.dateDernierExport;
+  for (const field of [
+    'versionSchema',
+    'appareilId',
+    'dateDernierExport',
+    'dateDernierImport',
+    'valeursReglages',
+    'partsParDuree',
+    'ordreTirageSousCategories',
+    'echelleNotes'
+  ]) {
+    delete legacy.configuration[field];
+  }
+  const legacyPreview = await previewImport(legacy, { store });
+  assert(legacyPreview.summary.totalInchanges >= 1,
+    'Un export historique doit être migré pendant l’aperçu.');
+});
+
+await test('valide et exporte les nouveaux champs et la table des objectifs', async () => {
+  const schemaStoreName = `${databaseName}-schema-v2`;
+  const schemaStore = createDataStore({ databaseName: schemaStoreName });
+  await schemaStore.initialize();
+  const timestamp = new Date().toISOString();
+  const node = {
+    id: createUuid(), nom: 'Famille complète', parentId: createUuid(), niveau: 3,
+    reglage: 'rare', ordre: 1, description: 'Description famille', couleur: '#214e3c',
+    archive: true, dateModif: timestamp, supprime: false
+  };
+  await schemaStore.save('noeuds', node);
+
+  const objective = {
+    id: createUuid(), nom: 'Concert de fin d’année', date: '2026-12-20',
+    type: 'concert', notes: 'Programme classique', dateModif: timestamp, supprime: false
+  };
+  await schemaStore.save('objectifs', objective);
+  const exercise = {
+    id: createUuid(), nom: 'Rasgueado', familleId: node.id, duree: 3,
+    actif: true, force: false, forceDepuis: '', tempoCible: 100, tempoDepart: 60,
+    uniteTempo: 'croche', consigne: 'Garder le poignet souple', description: '',
+    tags: ['rasgueado', 'CEM'], lienRessource: 'https://example.test/partition',
+    ordre: 2, origine: 'manuel', dureeMin: null, dureeMax: null, exerciceSourceId: null,
+    dateModif: timestamp, supprime: false
+  };
+  await schemaStore.save('exercices', exercise);
+  const pieceRecord = {
+    id: createUuid(), titre: 'Étude', compositeur: 'Compositeur',
+    statut: 'en_cours', sousStatut: 'à mémoriser', priorite: 2, force: false,
+    forceDepuis: '', tonalite: 'la mineur', dureeEstimee: 12, tempoCible: 72,
+    dateDebut: '2026-01-01', echeance: '2026-12-20', objectifId: objective.id,
+    lienPartition: 'https://example.test/score', lienEnregistrement: '',
+    notes: 'Doigté à revoir', facilite: 2.5, intervalle: 7,
+    prochaineRevision: timestamp, derniereRevision: timestamp, nbRevisions: 3,
+    dateModif: timestamp, supprime: false
+  };
+  await schemaStore.save('morceaux', pieceRecord);
+  const backup = await exportData({ store: schemaStore, now: new Date(timestamp) });
+  assert(backup.data.versionSchema === 2 && backup.data.objectifs.length === 1,
+    'Le format exporté doit annoncer la version 2 et inclure les objectifs.');
+  assert(backup.data.exercices[0].tags.join('|') === 'rasgueado|CEM'
+    && backup.data.exercices[0].consigne === 'Garder le poignet souple',
+  'Les champs étendus de l’exercice doivent être exportés.');
+  assert(backup.data.morceaux[0].objectifId === objective.id
+    && backup.data.morceaux[0].nbRevisions === 3,
+  'Les liens et champs d’entretien du morceau doivent être exportés.');
+  assert(backup.data.noeuds[0].archive && backup.data.noeuds[0].couleur === '#214e3c',
+    'Les champs étendus du nœud doivent être exportés.');
+  await schemaStore.close();
+  await deleteDatabase(schemaStoreName);
 });
 
 await test('prévisualise, fusionne et propage une suppression logique', async () => {
@@ -220,11 +384,29 @@ await test('prévisualise, fusionne et propage une suppression logique', async (
   await otherStore.initialize();
 
   const exerciseId = createUuid();
-  const localExercise = makeExercise(exerciseId, new Date(Date.now() - 60000).toISOString());
+  const category = {
+    id: createUuid(), nom: 'Technique', parentId: null, niveau: 1,
+    reglage: 'base', ordre: 0, dateModif: new Date().toISOString(), supprime: false
+  };
+  const subcategory = {
+    id: createUuid(), nom: 'Arpèges', parentId: category.id, niveau: 2,
+    reglage: 'base', ordre: 0, dateModif: new Date().toISOString(), supprime: false
+  };
+  const familyId = createUuid();
+  const family = {
+    id: familyId, nom: 'Arpèges 4 notes', parentId: subcategory.id, niveau: 3,
+    reglage: 'base', ordre: 0, dateModif: new Date().toISOString(), supprime: false
+  };
+  const localExercise = makeExercise(
+    exerciseId, new Date(Date.now() - 60000).toISOString(), false, familyId
+  );
   await otherStore.save('exercices', localExercise);
 
-  const sourceExercise = makeExercise(exerciseId, new Date(Date.now() + 60000).toISOString(), true);
+  const sourceExercise = makeExercise(
+    exerciseId, new Date(Date.now() + 60000).toISOString(), true, familyId
+  );
   const backup = await exportData({ store, now: new Date() });
+  backup.data.noeuds.push(category, subcategory, family);
   backup.data.exercices.push(sourceExercise);
   const preview = await previewImport(backup.data, { store: otherStore });
   assert(preview.summary.exercices.modifies === 1, 'L’aperçu doit signaler la modification.');
@@ -251,8 +433,8 @@ await test('la configuration la plus récente l’emporte, même avec un autre i
     ...backup.data.configuration,
     id: createUuid(),
     dateModif: new Date(Date.now() + 120000).toISOString(),
-    coefficientsPonderation: {
-      ...backup.data.configuration.coefficientsPonderation,
+    valeursReglages: {
+      ...backup.data.configuration.valeursReglages,
       rare: 0.45
     }
   };
@@ -261,15 +443,46 @@ await test('la configuration la plus récente l’emporte, même avec un autre i
   const preview = await previewImport(backup.data, { store: anotherStore });
   assert(preview.summary.configuration.modifies === 1, 'L’aperçu doit marquer la configuration comme modifiée.');
   await importData(backup.data, { store: anotherStore });
-  assert((await anotherStore.getConfiguration()).coefficientsPonderation.rare === 0.45,
+  assert((await anotherStore.getConfiguration()).valeursReglages.rare === 0.45,
     'La configuration la plus récente doit être appliquée.');
   await anotherStore.close();
   await deleteDatabase(`${databaseName}-config`);
 });
 
+await test('un import ancien conserve les réglages locaux et mémorise la date d’import', async () => {
+  const configStoreName = `${databaseName}-config-older`;
+  const configStore = createDataStore({ databaseName: configStoreName });
+  await configStore.initialize();
+  const localConfiguration = await configStore.getConfiguration();
+  const localDateModif = new Date(Date.now() + 120000).toISOString();
+  await configStore.save('configuration', {
+    ...localConfiguration,
+    dateModif: localDateModif,
+    valeursReglages: { ...localConfiguration.valeursReglages, rare: 0.8 }
+  });
+
+  const backup = await exportData({ store, now: new Date() });
+  backup.data.configuration.dateModif = new Date(Date.now() - 120000).toISOString();
+  backup.data.configuration.valeursReglages = {
+    ...backup.data.configuration.valeursReglages,
+    rare: 0.1
+  };
+  const result = await importData(backup.data, { store: configStore });
+  const finalConfiguration = await configStore.getConfiguration();
+  assert(result.configuration.inchanges === 1,
+    'La configuration entrante plus ancienne doit être ignorée.');
+  assert(finalConfiguration.valeursReglages.rare === 0.8
+    && finalConfiguration.dateModif === localDateModif,
+  'Les réglages locaux plus récents doivent être conservés.');
+  assert(finalConfiguration.dateDernierImport,
+    'La date du dernier import doit être mémorisée même si les réglages sont conservés.');
+  await configStore.close();
+  await deleteDatabase(configStoreName);
+});
+
 await test('refuse un format futur sans toucher aux données', async () => {
   const backup = await exportData({ store, now: new Date() });
-  backup.data.versionFormat = 2;
+  backup.data.versionSchema = 3;
   let rejected = false;
   try {
     await importData(backup.data, { store });
@@ -277,7 +490,7 @@ await test('refuse un format futur sans toucher aux données', async () => {
     rejected = error instanceof TypeError && error.message.includes('plus récent');
   }
   assert(rejected, 'Le format futur doit être refusé avec un message explicite.');
-  assert((await store.getConfiguration()).versionFormat === 1, 'Les données locales ne doivent pas changer.');
+  assert((await store.getConfiguration()).versionSchema === 2, 'Les données locales ne doivent pas changer.');
 });
 
 await test('refuse un fichier JSON illisible sans modifier la base', async () => {
@@ -293,7 +506,7 @@ await test('refuse un fichier JSON illisible sans modifier la base', async () =>
 
 await test('expose une configuration par défaut valide', async () => {
   const defaultConfig = createDefaultConfiguration();
-  assert(defaultConfig.parts[20].echauffement === 5, 'La configuration par défaut est incomplète.');
+  assert(defaultConfig.partsParDuree[20].echauffement === 5, 'La configuration par défaut est incomplète.');
   assert(defaultConfig.categoriesParPartie.echauffement === null,
     'La configuration doit prévoir le rattachement des catégories aux parties.');
   assert(defaultConfig.supprime === false, 'La configuration doit être active.');
@@ -317,7 +530,7 @@ await test('crée les trois catégories principales une seule fois', async () =>
   'La configuration doit mémoriser les catégories associées aux parties.');
 });
 
-await test('fusionne une bibliothèque sans importer les sessions ni la configuration', async () => {
+await test('fusionne une bibliothèque sans importer les sessions ni les réglages', async () => {
   const now = new Date().toISOString();
   const category = {
     id: createUuid(), nom: 'Technique de test', parentId: null, niveau: 1,
@@ -354,8 +567,13 @@ await test('fusionne une bibliothèque sans importer les sessions ni la configur
   await importLibraryData(backup.data, { store });
   assert((await store.getById('exercices', exercise.id)).nom === 'pima', 'L’exercice importé est absent.');
   assert((await store.getAll('sessions')).length === beforeSessions, 'L’import ne doit pas ajouter les sessions.');
-  assert((await store.getConfiguration()).dateModif === configurationBeforeImport.dateModif,
-    'L’import ne doit pas remplacer la configuration.');
+  const configurationAfterImport = await store.getConfiguration();
+  assert(configurationAfterImport.dateModif === configurationBeforeImport.dateModif
+    && configurationAfterImport.dateDernierImport,
+  'L’import doit enregistrer atomiquement sa date sans remplacer la configuration.');
+  assert(JSON.stringify(configurationAfterImport.valeursReglages)
+    === JSON.stringify(configurationBeforeImport.valeursReglages),
+    'L’import de bibliothèque ne doit pas remplacer les réglages.');
 });
 
 await test('refuse une bibliothèque aux relations incohérentes sans écriture partielle', async () => {

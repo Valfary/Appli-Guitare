@@ -1,4 +1,8 @@
-export function createSessionRecords(draft, { idFactory, timestamp }) {
+export function createSessionRecords(draft, {
+  idFactory,
+  timestamp,
+  configuration = {}
+}) {
   const sessionId = idFactory();
   const session = {
     id: sessionId,
@@ -7,6 +11,23 @@ export function createSessionRecords(draft, { idFactory, timestamp }) {
     source: 'app',
     dureeCible: draft.dureeCible,
     dureeTotale: 0,
+    dureeReelle: 0,
+    heureDebut: timestamp,
+    heureFin: null,
+    configUtilisee: {
+      versionSchema: configuration.versionSchema ?? null,
+      partsParDuree: {
+        [draft.dureeCible]: Object.fromEntries(
+          Object.entries(draft.parts ?? {}).map(([part, values]) => [part, values.cible])
+        )
+      },
+      plafondFamille: configuration.plafondFamille ?? null,
+      valeursReglages: configuration.valeursReglages ?? null
+    },
+    noteGlobale: null,
+    ressenti: null,
+    commentaire: '',
+    instrument: '',
     dateModif: timestamp,
     supprime: false
   };
@@ -22,6 +43,11 @@ export function createSessionRecords(draft, { idFactory, timestamp }) {
     dureePrevue: sequence.dureePrevue,
     dureeReelle: 0,
     statut: 'a_faire',
+    heureDebut: null,
+    heureFin: null,
+    origine: sequence.force ? 'force' : sequence.origine ?? 'tirage',
+    scoreAuTirage: sequence.scoreAuTirage ?? null,
+    remplaceeParId: sequence.remplaceeParId ?? null,
     note: null,
     commentaire: '',
     tempoAtteint: null,
@@ -84,6 +110,8 @@ export function recordSequenceResult({
     ...session,
     statut: completed ? 'realisee' : 'en_cours',
     dureeTotale: durationTotal,
+    dureeReelle: durationTotal,
+    heureFin: completed ? timestamp : null,
     dateModif: timestamp
   };
   let relatedRecord = null;

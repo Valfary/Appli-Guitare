@@ -42,7 +42,7 @@ Ouvrez le site HTTPS dans Edge ou Chrome. Utilisez l’icône d’installation d
 
 Avec le serveur local lancé, ouvrez `http://localhost:8000/tests/data-tests.html`. La page exécute des tests automatiques dans le navigateur, utilise des bases IndexedDB temporaires et affiche le nombre de réussites et d’échecs. Elle ne modifie pas les données de l’application.
 
-La couche de données crée la base locale `atelier-guitare` et sa configuration initiale. Les entités sont conservées dans IndexedDB, avec suppression logique via `supprime`. Les fonctions d’export, de prévisualisation et de fusion sont disponibles dans `js/data/backup.js` ; l’interface de sauvegarde générale sera ajoutée à l’étape Réglages. Le fichier JSON contient le numéro de format, la date d’export, l’identifiant d’appareil, les entités et la configuration. Les formats plus récents ou antérieurs au premier format pris en charge sont refusés explicitement.
+La couche de données crée la base locale `atelier-guitare` et sa configuration initiale. Les entités sont conservées dans IndexedDB, avec suppression logique via `supprime`. Le schéma versionné comprend aussi l’entité Objectifs et les champs préparatoires des morceaux, séances et séquences. Les fonctions d’export, de prévisualisation et de fusion sont disponibles dans `js/data/backup.js` ; l’interface de sauvegarde générale sera ajoutée à l’étape Réglages. Le fichier JSON contient `versionSchema`, `dateExport`, `appareilId`, toutes les tables et la configuration. Les anciens exports `versionFormat` / `idApp` restent importables ; les formats plus récents sont refusés explicitement.
 
 ## Utiliser la bibliothèque
 

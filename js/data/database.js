@@ -4,11 +4,12 @@ import {
   DATA_STORES,
   ENTITY_STORES,
   validateRecord,
-  validateRecords
+  validateRecords,
+  withSchemaDefaults
 } from './model.js';
 
 const DATABASE_NAME = 'atelier-guitare';
-const DATABASE_VERSION = 1;
+const DATABASE_VERSION = 2;
 const CONFIGURATION_KEY = 'unique';
 
 function makeError(message) {
@@ -67,6 +68,24 @@ export function createDataStore({ databaseName = DATABASE_NAME } = {}) {
         if (!database.objectStoreNames.contains('meta')) {
           database.createObjectStore('meta', { keyPath: 'id' });
         }
+        if (!database.objectStoreNames.contains('objectifs')) {
+          database.createObjectStore('objectifs', { keyPath: 'id' });
+        }
+
+        for (const storeName of [...ENTITY_STORES, 'configuration']) {
+          const objectStore = request.transaction.objectStore(storeName);
+          const cursorRequest = objectStore.openCursor();
+          cursorRequest.onsuccess = () => {
+            const cursor = cursorRequest.result;
+            if (!cursor) return;
+            const migrated = withSchemaDefaults(storeName, cursor.value);
+            if (storeName === 'configuration') {
+              migrated.cle = cursor.value.cle;
+            }
+            cursor.update(migrated);
+            cursor.continue();
+          };
+        }
       };
 
       request.onblocked = () => reject(makeError(
@@ -103,13 +122,24 @@ export function createDataStore({ databaseName = DATABASE_NAME } = {}) {
       requestResult(configRequest),
       requestResult(appRequest)
     ]).then(([configuration, appMetadata]) => {
+      const deviceId = appMetadata?.deviceId ?? createUuid();
+      if (!appMetadata) {
+        metadata.put({ id: 'app', deviceId });
+      }
       if (!configuration) {
-        const initialConfiguration = createDefaultConfiguration();
+        const initialConfiguration = {
+          ...createDefaultConfiguration(),
+          appareilId: deviceId
+        };
         validateRecord('configuration', initialConfiguration);
         configurations.put({ ...initialConfiguration, cle: CONFIGURATION_KEY });
-      }
-      if (!appMetadata) {
-        metadata.put({ id: 'app', deviceId: createUuid() });
+      } else {
+        const migratedConfiguration = {
+          ...withSchemaDefaults('configuration', exposeConfiguration(configuration)),
+          appareilId: deviceId
+        };
+        validateRecord('configuration', migratedConfiguration);
+        configurations.put({ ...migratedConfiguration, cle: CONFIGURATION_KEY });
       }
     });
 
@@ -150,39 +180,52 @@ export function createDataStore({ databaseName = DATABASE_NAME } = {}) {
     if (!DATA_STORES.includes(storeName)) {
       throw new TypeError(`Type d’entité inconnu : ${storeName}.`);
     }
-    validateRecord(storeName, record);
+    const normalized = withSchemaDefaults(storeName, record);
+    if (storeName === 'configuration') {
+      normalized.appareilId = await getDeviceId();
+    }
+    validateRecord(storeName, normalized);
     const database = await open();
     const transaction = database.transaction(storeName, 'readwrite');
     const completion = transactionResult(transaction);
     const value = storeName === 'configuration'
-      ? { ...record, cle: CONFIGURATION_KEY }
-      : record;
+      ? { ...normalized, cle: CONFIGURATION_KEY }
+      : normalized;
     transaction.objectStore(storeName).put(value);
     await completion;
-    return record;
+    return normalized;
   }
 
   async function saveMany(storeName, records) {
     if (!ENTITY_STORES.includes(storeName)) {
       throw new TypeError(`saveMany ne prend pas en charge : ${storeName}.`);
     }
-    validateRecords(storeName, records);
+    const normalizedRecords = records.map((record) => withSchemaDefaults(storeName, record));
+    validateRecords(storeName, normalizedRecords);
     const database = await open();
     const transaction = database.transaction(storeName, 'readwrite');
     const completion = transactionResult(transaction);
     const objectStore = transaction.objectStore(storeName);
-    for (const record of records) {
+    for (const record of normalizedRecords) {
       objectStore.put(record);
     }
     await completion;
-    return records.length;
+    return normalizedRecords.length;
   }
 
   async function saveSessionState(session, sequences, relatedRecord = null) {
+    session = withSchemaDefaults('sessions', session);
+    sequences = sequences.map((sequence) => withSchemaDefaults('sequences', sequence));
     validateRecord('sessions', session);
     validateRecords('sequences', sequences);
     if (sequences.some((sequence) => sequence.sessionId !== session.id)) {
       throw new TypeError('Toutes les séquences doivent appartenir à la session enregistrée.');
+    }
+    if (relatedRecord) {
+      relatedRecord = {
+        ...relatedRecord,
+        record: withSchemaDefaults(relatedRecord.storeName, relatedRecord.record)
+      };
     }
 
     const storeNames = ['sessions', 'sequences'];

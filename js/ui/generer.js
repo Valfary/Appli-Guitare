@@ -141,7 +141,10 @@ export async function render() {
   const screen = element('section', 'screen generation-screen');
   let draft = null;
   let feedback;
-  let selectedDuration = data.configuration.durees[0];
+  const configuredDurations = Object.keys(data.configuration.partsParDuree ?? {})
+    .map(Number)
+    .sort((a, b) => a - b);
+  let selectedDuration = configuredDurations[0];
   let activeSession = ongoingSession(data.history);
   let activeSequences = [];
 
@@ -196,7 +199,8 @@ export async function render() {
     void requestScreenWakeLock();
     const { session, sequences } = createSessionRecords(sessionDraft, {
       idFactory: createUuid,
-      timestamp: new Date().toISOString()
+      timestamp: new Date().toISOString(),
+      configuration: data.configuration
     });
 
     try {
@@ -230,6 +234,9 @@ export async function render() {
         statut: 'realisee',
         dureeTotale: activeSequences.reduce((total, sequence) =>
           total + (sequence.statut === 'terminee' ? sequence.dureeReelle : 0), 0),
+        dureeReelle: activeSequences.reduce((total, sequence) =>
+          total + (sequence.statut === 'terminee' ? sequence.dureeReelle : 0), 0),
+        heureFin: timestamp,
         dateModif: timestamp
       };
       await dataStore.saveSessionState(activeSession, []);
@@ -276,7 +283,7 @@ export async function render() {
     label.append(element('span', '', 'Durée de la séance'));
     const select = document.createElement('select');
     select.setAttribute('aria-label', 'Durée de la séance');
-    for (const duration of data.configuration.durees) {
+    for (const duration of configuredDurations) {
       const option = document.createElement('option');
       option.value = String(duration);
       option.textContent = `${duration} minutes`;
