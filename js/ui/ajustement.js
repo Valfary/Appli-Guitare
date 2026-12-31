@@ -23,10 +23,22 @@ function element(tag, className, text) {
   return node;
 }
 
-function actionButton(label, action, { primary = false, disabled = false } = {}) {
-  const button = element('button', `library-button${primary ? ' library-button-primary' : ''}`, label);
+function actionButton(label, action, {
+  primary = false,
+  disabled = false,
+  icon = false,
+  ariaLabel
+} = {}) {
+  const classes = ['library-button'];
+  if (primary) classes.push('library-button-primary');
+  if (icon) classes.push('library-button-icon', 'adjustment-icon-button');
+  const button = element('button', classes.join(' '), label);
   button.type = 'button';
   button.disabled = disabled;
+  if (ariaLabel) {
+    button.setAttribute('aria-label', ariaLabel);
+    button.title = ariaLabel;
+  }
   button.addEventListener('click', action);
   return button;
 }
@@ -38,7 +50,6 @@ function sequenceCard(sequence, index, sequences, {
   configuration,
   onChange,
   onError,
-  onForceChange,
   hasReplacement,
   hasPieceReplacement
 }) {
@@ -87,25 +98,38 @@ function sequenceCard(sequence, index, sequences, {
   durationLabel.append(duration);
   controls.append(
     durationLabel,
-    actionButton('Monter', () => onChange(moveSequence(session, sequence.id, -1)), {
+    actionButton('↑', () => onChange(moveSequence(session, sequence.id, -1)), {
       disabled: index === 0,
+      icon: true,
+      ariaLabel: `Monter ${sequence.nom}`
     }),
-    actionButton('Descendre', () => onChange(moveSequence(session, sequence.id, 1)), {
+    actionButton('↓', () => onChange(moveSequence(session, sequence.id, 1)), {
       disabled: index === sequences.length - 1,
+      icon: true,
+      ariaLabel: `Descendre ${sequence.nom}`
     }),
-    actionButton('Retirer', () => onChange(removeSequence(session, sequence.id)))
+    actionButton('×', () => onChange(removeSequence(session, sequence.id)), {
+      icon: true,
+      ariaLabel: `Retirer ${sequence.nom}`
+    })
   );
   card.append(controls);
 
   const actions = element('div', 'library-actions adjustment-actions');
   if (sequence.type === 'exercice') {
     actions.append(
-      actionButton('Autre de la même famille', () => onChange(replaceExercise(
+      actionButton('Même famille', () => onChange(replaceExercise(
         session, sequence.id, 'famille', library, configuration
-      )), { disabled: !hasReplacement(sequence, 'famille') }),
-      actionButton('Autre de la sous-catégorie', () => onChange(replaceExercise(
+      )), {
+        disabled: !hasReplacement(sequence, 'famille'),
+        ariaLabel: 'Autre exercice de la même famille'
+      }),
+      actionButton('Même sous-cat.', () => onChange(replaceExercise(
         session, sequence.id, 'sous-categorie', library, configuration
-      )), { disabled: !hasReplacement(sequence, 'sous-categorie') })
+      )), {
+        disabled: !hasReplacement(sequence, 'sous-categorie'),
+        ariaLabel: 'Autre exercice de la même sous-catégorie'
+      })
     );
   } else {
     actions.append(actionButton('Changer de morceau', () => onChange(replacePiece(
@@ -113,33 +137,6 @@ function sequenceCard(sequence, index, sequences, {
     )), { disabled: !hasPieceReplacement(sequence) }));
   }
 
-  const record = sequence.type === 'exercice'
-    ? library.exercices.find((item) => item.id === sequence.exerciceId)
-    : library.morceaux.find((item) => item.id === sequence.morceauId);
-  if (record) {
-    actions.append(actionButton(
-      sequence.force ? 'Retirer le forçage' : 'Forcer pour la prochaine séance',
-      async () => {
-        try {
-          await onForceChange(sequence.type, record.id, !sequence.force);
-          onChange({
-            ...session,
-            sequences: session.sequences.map((item) => item.id === sequence.id
-              ? {
-                ...item,
-                force: !sequence.force,
-                explication: sequence.force
-                  ? 'Forçage retiré pour la prochaine séance'
-                  : 'Forcé (à revoir)'
-              }
-              : item)
-          });
-        } catch (error) {
-          onError(error);
-        }
-      }
-    ));
-  }
   card.append(actions);
   return card;
 }
@@ -150,7 +147,6 @@ export function render({
   history,
   configuration,
   onBack,
-  onForceChange,
   onStart
 }) {
   const screen = element('section', 'screen adjustment-screen');
@@ -199,7 +195,6 @@ export function render({
       configuration,
       onChange: update,
       onError: showError,
-      onForceChange,
       hasReplacement,
       hasPieceReplacement
     });

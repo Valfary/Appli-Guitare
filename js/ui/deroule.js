@@ -138,7 +138,18 @@ export function render({
   commentLabel.append(comment);
 
   const tempoLabel = element('label', 'library-field run-number-field');
-  tempoLabel.append(element('span', '', 'Tempo atteint (facultatif)'));
+  const tempoHeading = element('span', 'run-tempo-heading');
+  const tempoRecord = recordFor(sequence, library);
+  const targetTempo = tempoRecord?.tempoCible;
+  const targetUnit = sequence.type === 'exercice' ? tempoRecord?.uniteTempo : '';
+  tempoHeading.append(
+    element('span', '', 'Tempo atteint (facultatif)'),
+    element('span', 'run-tempo-target',
+      targetTempo === null || targetTempo === undefined
+        ? 'Cible : non définie'
+        : targetUnit ? `Cible : ${targetTempo} ${targetUnit}/min` : `Cible : ${targetTempo} BPM`)
+  );
+  tempoLabel.append(tempoHeading);
   const tempo = document.createElement('input');
   tempo.type = 'number';
   tempo.min = '1';

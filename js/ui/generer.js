@@ -51,22 +51,6 @@ function availableContent(library, configuration) {
   return { exercises, pieces };
 }
 
-function updateForceInLibrary(type, id, forced, data) {
-  const storeName = type === 'exercice' ? 'exercices' : 'morceaux';
-  const record = data.library[storeName].find((item) => item.id === id);
-  if (!record) throw new Error('L’élément de bibliothèque à modifier est introuvable.');
-  const timestamp = new Date().toISOString();
-  const updated = {
-    ...record,
-    force: forced,
-    forceDepuis: forced ? timestamp : '',
-    dateModif: timestamp
-  };
-  return dataStore.save(storeName, updated).then(() => {
-    data.library[storeName] = data.library[storeName].map((item) => item.id === id ? updated : item);
-  });
-}
-
 async function requestScreenWakeLock() {
   const requestId = ++wakeLockRequestId;
   if (typeof navigator.wakeLock?.request !== 'function') {
@@ -160,7 +144,6 @@ export async function render() {
       history: data.history,
       configuration: data.configuration,
       onBack: renderScreen,
-      onForceChange: (type, id, forced) => updateForceInLibrary(type, id, forced, data),
       onStart: startSession
     }));
   }

@@ -31,6 +31,14 @@ function button(label, action, { primary = false, danger = false } = {}) {
   return node;
 }
 
+function iconButton(icon, label, action, { danger = false } = {}) {
+  const node = button(icon, action, { danger });
+  node.classList.add('library-button-icon', 'history-icon-button');
+  node.setAttribute('aria-label', label);
+  node.title = label;
+  return node;
+}
+
 function dateInputValue(isoDate) {
   const date = new Date(isoDate);
   if (!Number.isFinite(date.getTime())) return '';
@@ -436,22 +444,24 @@ export async function render() {
       const summaryDetails = document.createElement('summary');
       summaryDetails.textContent = `Détails (${sessionSequences.length} séquence${sessionSequences.length === 1 ? '' : 's'})`;
       details.append(summaryDetails, detailsForSession(sessionSequences, library));
-      article.append(summary, source, details);
+      const actions = element('div', 'history-session-actions');
+      actions.append(
+        iconButton('✎', 'Modifier la séance', () => {
+          editingSessionId = editingSessionId === session.id ? null : session.id;
+          showAddForm = false;
+          renderScreen();
+        }),
+        iconButton('×', 'Supprimer la séance', () => {
+          deleteSession(session, allSequences.filter((sequence) => sequence.sessionId === session.id));
+        }, { danger: true })
+      );
+      const detailRow = element('div', 'history-session-details-row');
+      detailRow.append(details, actions);
+      article.append(summary, source, detailRow);
 
       if (editingSessionId === session.id) {
         article.append(renderEditForm(session));
       }
-
-      const actions = element('div', 'library-actions history-session-actions');
-      actions.append(button('Modifier', () => {
-        editingSessionId = editingSessionId === session.id ? null : session.id;
-        showAddForm = false;
-        renderScreen();
-      }));
-      actions.append(button('Supprimer', () => {
-        deleteSession(session, allSequences.filter((sequence) => sequence.sessionId === session.id));
-      }, { danger: true }));
-      article.append(actions);
       entries.push(article);
     }
 
