@@ -64,6 +64,27 @@ function renderPartition(exercise, name) {
       || (window.location.protocol === 'https:' && url.protocol !== 'https:')) {
       throw new TypeError('Le lien doit utiliser HTTPS.');
     }
+    if (url.hostname === 'drive.google.com') {
+      const pathMatch = url.pathname.match(/^\/file\/d\/([^/]+)/);
+      const fileId = pathMatch?.[1] ?? url.searchParams.get('id');
+      if (fileId && /^[A-Za-z0-9_-]+$/.test(fileId)) {
+        const previewUrl = `https://drive.google.com/file/d/${encodeURIComponent(fileId)}/preview`;
+        const message = element('p', 'run-partition-message',
+          'Aperçu Drive intégré. Si le lecteur ne s’affiche pas, vérifiez l’accès au compte ou ouvrez le fichier dans Drive.');
+        const frame = document.createElement('iframe');
+        frame.className = 'run-partition-frame';
+        frame.title = `Aperçu de la partition de ${name} dans Google Drive`;
+        frame.loading = 'lazy';
+        frame.src = previewUrl;
+        const link = element('a', 'run-partition-open-link', 'Ouvrir dans Google Drive');
+        link.href = url.href;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        content.append(message, frame, link);
+        section.append(content);
+        return section;
+      }
+    }
     imageUrl = url.href;
   } catch {
     content.append(element('p', 'run-partition-message',

@@ -234,7 +234,7 @@ export async function render() {
         exercise?.duree ?? Math.min(3, maxExerciseDuration),
         { type: 'number', min: 2, max: maxExerciseDuration }),
       createField('Consigne de l’exercice', exercise?.consigne ?? exercise?.description ?? '', { type: 'textarea' }),
-      createField('Lien direct vers l’image de la partition (facultatif)',
+      createField('Lien vers l’image ou le partage Drive (facultatif)',
         exercise?.lienRessource ?? '', { type: 'url' }),
       createField('Actif', exercise?.actif ?? true, { type: 'checkbox' }),
       createField('Forcer pour une prochaine session', exercise?.force ?? false, { type: 'checkbox' })
