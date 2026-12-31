@@ -476,15 +476,38 @@ body {
 .adjustment-sequence-heading,
 .adjustment-actions {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: 0.35rem;
 }
 
+.adjustment-sequence-heading {
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+
+.adjustment-actions {
+  flex-wrap: nowrap;
+}
+
 .adjustment-sequence-title {
-  flex: 1 1 12rem;
+  flex: 1 1 0;
+  min-width: 4.5rem;
   font-size: 1rem;
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.adjustment-sequence-taxonomy {
+  flex: 0 1 auto;
+  max-width: calc(100% - 4.85rem);
+  min-width: 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+  overflow: hidden;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .adjustment-sequence-detail,
@@ -495,6 +518,7 @@ body {
 
 .adjustment-feedback {
   color: var(--muted);
+  font-size: 0.8rem !important;
 }
 
 .adjustment-selection-reason {
@@ -515,20 +539,26 @@ body {
 }
 
 .adjustment-controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
+  flex-wrap: nowrap;
+  align-items: center;
   gap: 0.35rem;
   margin: 0.4rem 0;
 }
 
 .adjustment-duration {
-  flex: 0 0 4.6rem;
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 0.3rem;
   min-width: 0;
+  font-size: 0.8rem;
+  white-space: nowrap;
 }
 
 .adjustment-duration input {
-  width: 100%;
+  flex: 1 1 3rem;
+  width: auto;
+  min-width: 2.75rem;
   padding-right: 0.3rem;
   padding-left: 0.3rem;
 }
@@ -550,8 +580,8 @@ body {
 }
 
 .adjustment-icon-button {
-  flex: 0 0 2.75rem;
-  width: 2.75rem;
+  flex: 0 0 2.5rem;
+  width: 2.5rem;
   min-height: 2.75rem !important;
   padding: 0;
   font-size: 1.2rem;

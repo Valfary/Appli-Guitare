@@ -57,14 +57,24 @@ function sequenceCard(sequence, index, sequences, {
   const heading = element('div', 'adjustment-sequence-heading');
   const title = element('strong', 'adjustment-sequence-title', sequence.nom);
   heading.append(title);
+  if (sequence.type === 'exercice') {
+    const exercise = library.exercices.find((item) => item.id === sequence.exerciceId);
+    const family = library.noeuds.find((node) => node.id === exercise?.familleId);
+    const subcategory = library.noeuds.find((node) => node.id === family?.parentId);
+    const taxonomy = [subcategory?.nom, family?.nom ?? sequence.familleNom]
+      .filter(Boolean)
+      .join(' / ');
+    if (taxonomy) {
+      const taxonomyLabel = element('span', 'adjustment-sequence-taxonomy', taxonomy);
+      taxonomyLabel.title = taxonomy;
+      heading.append(taxonomyLabel);
+    }
+  }
   if (sequence.force) {
     heading.append(element('span', 'library-type library-forced', 'Forcé · à revoir'));
   }
   card.append(heading);
 
-  if (sequence.familleNom) {
-    card.append(element('p', 'adjustment-sequence-detail', sequence.familleNom));
-  }
   if (sequence.type === 'exercice' && sequence.explication) {
     const explanation = element('details', 'adjustment-selection-reason');
     explanation.append(element('summary', '', 'Pourquoi cet exercice ?'));

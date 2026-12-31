@@ -21,5 +21,5 @@ export function latestFeedback(sequence, history) {
   if (last.tempoAtteint !== null && last.tempoAtteint !== undefined) {
     details.push(`tempo ${last.tempoAtteint}`);
   }
-  return details.length ? details.join(' · ') : 'Aucun commentaire à la dernière réalisation.';
+  return details.length ? details.join(' · ') : 'Aucun commentaire';
 }
