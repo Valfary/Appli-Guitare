@@ -233,13 +233,15 @@ export async function render() {
       createField(`Durée prévue (minutes, maximum ${maxExerciseDuration})`,
         exercise?.duree ?? Math.min(3, maxExerciseDuration),
         { type: 'number', min: 2, max: maxExerciseDuration }),
-      createField('Description', exercise?.description ?? '', { type: 'textarea' }),
+      createField('Consigne de l’exercice', exercise?.consigne ?? exercise?.description ?? '', { type: 'textarea' }),
+      createField('Lien direct vers l’image de la partition (facultatif)',
+        exercise?.lienRessource ?? '', { type: 'url' }),
       createField('Actif', exercise?.actif ?? true, { type: 'checkbox' }),
       createField('Forcer pour une prochaine session', exercise?.force ?? false, { type: 'checkbox' })
     ];
 
     openEditor(exercise ? 'Modifier l’exercice' : 'Ajouter un exercice', fields,
-      async ([name, familyId, duration, description, active, forced]) => {
+      async ([name, familyId, duration, instruction, resource, active, forced]) => {
         const now = new Date().toISOString();
         collapsedNodes.delete(familyId.value);
         expandedNodes.add(familyId.value);
@@ -254,7 +256,9 @@ export async function render() {
             ? (exercise?.force && exercise.forceDepuis ? exercise.forceDepuis : now)
             : '',
           tempoCible: exercise?.tempoCible ?? null,
-          description: description.value.trim(),
+          consigne: instruction.value.trim(),
+          description: instruction.value.trim(),
+          lienRessource: resource.value.trim(),
           dateModif: now,
           supprime: false
         });

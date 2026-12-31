@@ -36,11 +36,66 @@ function titleFor(sequence, library) {
     : record?.titre ?? 'Morceau indisponible';
 }
 
-function familyNameFor(sequence, library) {
+function familyPathFor(sequence, library) {
   if (sequence.type !== 'exercice') return '';
   const exercise = recordFor(sequence, library);
   const family = library.noeuds.find((node) => node.id === exercise?.familleId);
-  return family?.nom ?? '';
+  const subcategory = library.noeuds.find((node) => node.id === family?.parentId);
+  return [subcategory?.nom, family?.nom].filter(Boolean).join(' / ');
+}
+
+function renderPartition(exercise, name) {
+  const section = element('section', 'run-partition');
+  section.append(element('h3', '', 'Partition'));
+  const content = element('div', 'run-partition-content');
+  const resource = exercise?.lienRessource?.trim();
+
+  if (!resource) {
+    content.append(element('p', 'run-partition-message',
+      'Aucune image de partition associée à cet exercice.'));
+    section.append(content);
+    return section;
+  }
+
+  let imageUrl;
+  try {
+    const url = new URL(resource, window.location.href);
+    if (!['http:', 'https:'].includes(url.protocol)
+      || (window.location.protocol === 'https:' && url.protocol !== 'https:')) {
+      throw new TypeError('Le lien doit utiliser HTTPS.');
+    }
+    imageUrl = url.href;
+  } catch {
+    content.append(element('p', 'run-partition-message',
+      'Le lien de partition doit être une URL HTTPS valide.'));
+    section.append(content);
+    return section;
+  }
+
+  const message = element('p', 'run-partition-message', 'Chargement de la partition…');
+  message.setAttribute('aria-live', 'polite');
+  const image = document.createElement('img');
+  image.className = 'run-partition-image';
+  image.alt = `Partition de ${name}`;
+  image.hidden = true;
+  image.decoding = 'async';
+  image.referrerPolicy = 'no-referrer';
+  image.addEventListener('load', () => {
+    message.hidden = true;
+    image.hidden = false;
+  });
+  image.addEventListener('error', () => {
+    message.textContent = 'Impossible d’afficher cette image. Vérifiez que le lien mène à une image accessible.';
+    const link = element('a', '', 'Ouvrir la ressource');
+    link.href = imageUrl;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    content.append(link);
+  });
+  image.src = imageUrl;
+  content.append(message, image);
+  section.append(content);
+  return section;
 }
 
 function renderRecap(session, sequences, library, onBackToGenerate) {
@@ -88,26 +143,59 @@ export function render({
   const sequence = sequences[currentIndex];
   const screen = element('section', 'screen run-screen');
   const name = titleFor(sequence, library);
-  const familyName = familyNameFor(sequence, library);
+  const record = recordFor(sequence, library);
+  const familyPath = familyPathFor(sequence, library);
   const textSizeToggle = button('Gros caractères', () => {
     const enlarged = screen.classList.toggle('run-screen-large');
     textSizeToggle.textContent = enlarged ? 'Texte normal' : 'Gros caractères';
     textSizeToggle.setAttribute('aria-pressed', String(enlarged));
   });
   textSizeToggle.setAttribute('aria-pressed', 'false');
+  const header = element('header', 'run-sequence-header');
+  const sequenceHeading = element('div', 'run-sequence-heading');
+  sequenceHeading.append(element('h2', 'run-sequence-title', name));
+  if (familyPath) {
+    sequenceHeading.append(element('span', 'run-sequence-family', familyPath));
+  }
+  header.append(
+    element('p', 'run-progress', `Séquence ${currentIndex + 1} sur ${sequences.length}`),
+    sequenceHeading,
+    element('p', 'run-planned-duration', `Durée prévue : ${sequence.dureePrevue} min`)
+  );
+  const previous = latestFeedback(sequence, history);
+  if (previous) {
+    header.append(element('p', 'run-previous-feedback', `Dernière réalisation : ${previous}`));
+  }
+
   screen.append(
     element('h1', '', 'Déroulé de la séance'),
     textSizeToggle,
-    element('p', 'run-progress', `Séquence ${currentIndex + 1} sur ${sequences.length}`),
-    element('h2', 'run-sequence-title', name)
+    header
   );
-  if (familyName) screen.append(element('p', 'run-sequence-family', familyName));
-  screen.append(element('p', 'run-planned-duration', `Durée prévue : ${sequence.dureePrevue} min`));
 
-  const previous = latestFeedback(sequence, history);
-  if (previous) {
-    screen.append(element('p', 'run-previous-feedback', `Dernière réalisation : ${previous}`));
+  const walkthrough = element('section', 'run-walkthrough');
+  walkthrough.append(element('h2', 'run-block-title', 'Déroulé'));
+  const instruction = element('details', 'run-instruction');
+  const instructionText = record?.consigne?.trim() || record?.description?.trim();
+  instruction.append(
+    element('summary', '', 'Consigne de l’exercice'),
+    element('p', '', instructionText || 'Aucune consigne renseignée.')
+  );
+  walkthrough.append(instruction);
+  if (sequence.type === 'exercice') {
+    walkthrough.append(renderPartition(record, name));
   }
+  const tools = element('section', 'run-tools');
+  tools.append(element('h3', '', 'Outils'));
+  const toolPlaceholders = element('div', 'run-tool-placeholders');
+  for (const name of ['Minuteur', 'Métronome']) {
+    const placeholder = element('div', 'run-tool-placeholder');
+    placeholder.append(element('strong', '', name), element('span', '', 'À venir'));
+    toolPlaceholders.append(placeholder);
+  }
+  tools.append(toolPlaceholders, element('p', 'run-wake-lock', wakeLockStatus));
+  walkthrough.append(tools);
+  screen.append(walkthrough);
 
   const form = element('div', 'run-feedback-form');
   let selectedNote = null;
@@ -170,14 +258,13 @@ export function render({
   duration.setAttribute('aria-label', 'Durée réelle en minutes');
   durationLabel.append(duration);
   form.append(noteGroup, commentLabel, tempoLabel, durationLabel);
-  screen.append(form);
 
-  const timerNotice = element('p', 'run-v2-notice',
-    'Minuteur et métronome : prévus pour une version ultérieure.');
-  const wakeLock = element('p', 'run-wake-lock', wakeLockStatus);
+  const ratingBlock = element('section', 'run-rating-block');
+  ratingBlock.append(form);
   const status = element('p', 'run-status');
   status.setAttribute('aria-live', 'polite');
-  screen.append(timerNotice, wakeLock, status);
+  ratingBlock.append(status);
+  screen.append(ratingBlock);
 
   const actions = element('div', 'run-actions');
   const finish = button('Terminer', async () => {
