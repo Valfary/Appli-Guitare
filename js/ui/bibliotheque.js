@@ -232,7 +232,7 @@ export async function render() {
       createField('Famille', exercise?.familleId ?? family?.id, { options: familyOptions }),
       createField(`Durée prévue (minutes, maximum ${maxExerciseDuration})`,
         exercise?.duree ?? Math.min(3, maxExerciseDuration),
-        { type: 'number', min: 2, max: maxExerciseDuration }),
+        { type: 'number', min: 1, max: maxExerciseDuration }),
       createField('Consigne de l’exercice', exercise?.consigne ?? exercise?.description ?? '', { type: 'textarea' }),
       createField('Lien vers l’image ou le partage Drive (facultatif)',
         exercise?.lienRessource ?? '', { type: 'url' }),

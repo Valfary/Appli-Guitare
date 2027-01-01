@@ -373,7 +373,7 @@ export async function render(options = {}) {
 
   const exerciseLimitCategory = makeCollapsibleCategory('Durée maximale des exercices');
   const exerciseMaxField = makeField(
-    'Durée maximale acceptée (minutes)', configuration.dureeMaxExercice, { min: 2, max: 10 }
+    'Durée maximale acceptée (minutes)', configuration.dureeMaxExercice, { min: 1, max: 10 }
   );
   exerciseMaxField.input.dataset.setting = 'dureeMaxExercice';
   exerciseLimitCategory.content.append(
@@ -456,7 +456,7 @@ export async function render(options = {}) {
         partsParDuree,
         dureeMaxExercice: readNumber(exerciseMaxField.input, 'La durée maximale d’un exercice', {
           integer: true,
-          minimum: 2,
+          minimum: 1,
           maximum: 10
         }),
         plafondFamille: readNumber(familyCapField.input, 'Le plafond par famille', {

@@ -338,7 +338,7 @@ def main():
     exercise_records = []
     for line, row in exercise_rows:
         label = f"exercices.csv, ligne {line}"
-        duration = integer(row["duree"], f"{label} duree", minimum=2, maximum=10)
+        duration = integer(row["duree"], f"{label} duree", minimum=1, maximum=10)
         tags = [tag.strip() for tag in row["tags"].split("|") if tag.strip()]
         source_key = row["exercice_source_cle"]
         if source_key and source_key not in exercise_ids:

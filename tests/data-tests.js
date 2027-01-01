@@ -7,7 +7,7 @@ import {
   previewLibraryImport
 } from '../js/data/backup.js';
 import { createDataStore } from '../js/data/database.js';
-import { createUuid } from '../js/data/model.js';
+import { createUuid, validateRecord, withSchemaDefaults } from '../js/data/model.js';
 import { ensureInitialCategories, removeNodeBranch } from '../js/data/library.js';
 import { softDeleteSession } from '../js/logic/historique.js';
 
@@ -163,9 +163,29 @@ await test('migre le schéma IndexedDB v1 sans perdre les anciennes données', a
 });
 
 await test('valide les entités et refuse un exercice au-delà de dix minutes', async () => {
+  const oneMinuteExercise = makeExercise(createUuid(), new Date().toISOString());
+  oneMinuteExercise.duree = 1;
+  validateRecord('exercices', withSchemaDefaults('exercices', oneMinuteExercise));
+
+  const zeroMinuteExercise = makeExercise(createUuid(), new Date().toISOString());
+  zeroMinuteExercise.duree = 0;
+  let rejected = false;
+  try {
+    validateRecord('exercices', withSchemaDefaults('exercices', zeroMinuteExercise));
+  } catch (error) {
+    rejected = error instanceof TypeError;
+  }
+  assert(rejected, 'Une durée de zéro minute doit rester refusée.');
+
+  const oneMinuteLimit = {
+    ...createDefaultConfiguration(new Date().toISOString()),
+    dureeMaxExercice: 1
+  };
+  validateRecord('configuration', oneMinuteLimit);
+
   const invalid = makeExercise(createUuid(), new Date().toISOString());
   invalid.duree = 11;
-  let rejected = false;
+  rejected = false;
   try {
     await store.save('exercices', invalid);
   } catch (error) {

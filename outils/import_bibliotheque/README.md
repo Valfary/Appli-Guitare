@@ -16,7 +16,7 @@ Dans `exercices.csv`, `famille_cle` doit correspondre à une clé de famille exi
 
 Les champs booléens acceptent `oui`/`non` ou `true`/`false`. Pour un exercice déjà importé, laisser `actif` ou `force` vide conserve sa valeur actuelle ; pour un nouvel exercice, les valeurs par défaut sont oui et non. `date_debut` et `echeance` sont au format `AAAA-MM-JJ`. `prochaine_revision` et `derniere_revision` sont des dates/heures UTC, par exemple `2026-03-01T10:00:00Z`. Laissez vide un champ facultatif que vous ne connaissez pas. Pour les morceaux, `statut` vaut `backlog`, `en_cours` ou `entretien`. Pour les nœuds, `reglage` vaut `herite`, `desactive`, `rare`, `base` ou `frequent`.
 
-Ne saisissez pas d’identifiants UUID, de dates de modification, de champs de suppression logique, ni les champs internes de l’application : le convertisseur les crée ou les conserve. Les durées d’exercice acceptées par le modèle vont de 2 à 10 minutes ; le réglage de l’application peut ensuite limiter le tirage à une durée plus basse.
+Ne saisissez pas d’identifiants UUID, de dates de modification, de champs de suppression logique, ni les champs internes de l’application : le convertisseur les crée ou les conserve. Les durées d’exercice acceptées par le modèle vont de 1 à 10 minutes ; le réglage de l’application peut ensuite limiter le tirage à une durée plus basse.
 
 ## Première conversion puis ajouts ultérieurs
 

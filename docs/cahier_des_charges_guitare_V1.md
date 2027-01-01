@@ -55,7 +55,7 @@ Les règles de séquençage (parts par durée, plafonds, valeurs de pondération
 - Historique des sessions réalisées, ajout manuel de sessions.
 - Export/import JSON avec fusion, import initial de bibliothèque.
 - Réglages (configuration, rappel de sauvegarde).
-- Durée maximale configurable d’un exercice (2 à 10 minutes, 5 par défaut) ; les exercices au-dessus du plafond restent stockés mais ne sont pas tirés.
+- Durée maximale configurable d’un exercice (1 à 10 minutes, 5 par défaut) ; les exercices au-dessus du plafond restent stockés mais ne sont pas tirés.
 - Explication repliable du choix de chaque exercice dans l’écran d’ajustement.
 
 ### V1.5
@@ -84,7 +84,7 @@ Exemple : Technique > Arpèges > Arpèges 4 notes (famille) > exercice « pima �
 Catégories initiales : Échauffement, Technique, Répertoire, Études (optionnelle), Entretien du répertoire (optionnelle). Les catégories sont des données, pas du code.
 
 ### 5.2 Exercice
-`id`, `nom`, `familleId`, `duree` (minutes, 2 à 10 en V1, limitée par `configuration.dureeMaxExercice`), `actif` (booléen), `force` (booléen, défaut faux), `forceDepuis` (date du forçage, vide si non forcé), `consigne` (texte d’explication), `description` (alias historique de la consigne), `tempoCible`, `tempoDepart`, `uniteTempo` (ex. noire, croche), `tags` (liste libre), `lienRessource`, `ordre`, `origine` (`import` | `manuel`), `dureeMin`, `dureeMax` (vides en V1, pour les durées libres futures), `exerciceSourceId` (variante dérivée de, facultatif), `dateModif`, `supprime`.
+`id`, `nom`, `familleId`, `duree` (minutes, 1 à 10 en V1, limitée par `configuration.dureeMaxExercice`), `actif` (booléen), `force` (booléen, défaut faux), `forceDepuis` (date du forçage, vide si non forcé), `consigne` (texte d’explication), `description` (alias historique de la consigne), `tempoCible`, `tempoDepart`, `uniteTempo` (ex. noire, croche), `tags` (liste libre), `lienRessource`, `ordre`, `origine` (`import` | `manuel`), `dureeMin`, `dureeMax` (vides en V1, pour les durées libres futures), `exerciceSourceId` (variante dérivée de, facultatif), `dateModif`, `supprime`.
 Chaque variante (ex. pima, piam, pmia) est un exercice autonome avec son propre historique.
 
 ### 5.3 Morceau
@@ -109,7 +109,7 @@ Deux notions distinctes, avec des libellés distincts, enregistrés sous forme d
 Les coefficients numériques n'existent que dans la configuration.
 
 ### 5.7 Configuration (une seule entité)
-- `versionSchema` (entier, pour les migrations), `appareilId` (UUID v4 stable), `dureeMaxExercice` (2 à 10 minutes, défaut 5).
+- `versionSchema` (entier, pour les migrations), `appareilId` (UUID v4 stable), `dureeMaxExercice` (1 à 10 minutes, défaut 5).
 - `dateDernierExport`, `dateDernierImport`.
 - `valeursReglages` : désactivé = 0, rare = 0,3, base = 1, fréquent = 3 (modifiables).
 - `partsParDuree` (minutes) :
@@ -251,7 +251,7 @@ Export JSON, import JSON, date de la dernière sauvegarde, rappel de sauvegarde,
 
 - L'application s'installe sur l'iPhone depuis Safari et fonctionne en mode avion.
 - Choisir une durée génère une session dont la durée totale est à ±1 minute par partie de la cible, avec respect de la répartition, du plafond de famille et des réglages (un nœud « désactivé » n'est jamais tiré, sauf exercice forcé).
-- Le plafond d’exercice réglable (2 à 10 minutes) limite les exercices proposés, y compris les exercices forcés ; les exercices enregistrés au-dessus du plafond restent conservés.
+- Le plafond d’exercice réglable (1 à 10 minutes) limite les exercices proposés, y compris les exercices forcés ; les exercices enregistrés au-dessus du plafond restent conservés.
 - Chaque exercice tiré présente dans l’ajustement une explication repliable de son admissibilité et des pondérations effectives.
 - Les blocs de morceau ne dépassent pas 30 minutes par morceau.
 - La session peut être ajustée, déroulée, notée et enregistrée ; les données persistent après fermeture et réouverture.

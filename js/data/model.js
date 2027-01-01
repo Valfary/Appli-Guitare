@@ -116,7 +116,7 @@ function validateNode(record) {
 function validateExercise(record) {
   assertString(record.nom, 'exercice.nom');
   assert(isUuid(record.familleId), 'exercice.familleId doit être un UUID v4.');
-  assertNumber(record.duree, 'exercice.duree', { integer: true, minimum: 2 });
+  assertNumber(record.duree, 'exercice.duree', { integer: true, minimum: 1 });
   assert(record.duree <= 10, 'exercice.duree ne peut pas dépasser 10 minutes.');
   assert(typeof record.actif === 'boolean', 'exercice.actif doit être un booléen.');
   assert(typeof record.force === 'boolean', 'exercice.force doit être un booléen.');
@@ -281,7 +281,7 @@ function validateConfiguration(record) {
   assertNumber(record.plafondFamille, 'configuration.plafondFamille', { minimum: 1 });
   assertNumber(record.dureeMaxExercice, 'configuration.dureeMaxExercice', {
     integer: true,
-    minimum: 2,
+    minimum: 1,
     maximum: 10
   });
   assertNumber(record.tolerance, 'configuration.tolerance');

@@ -129,6 +129,17 @@ await test('ignore un réglage désactivé pour le tirage normal', () => {
     'Un exercice sous un ancêtre désactivé ne doit pas être tiré normalement.');
 });
 
+await test('accepte et peut tirer un exercice d’une minute', () => {
+  const data = library([exercise('one-minute', 'family-a', 1)]);
+  const oneMinuteConfiguration = { ...configuration, dureeMaxExercice: 1 };
+  assert(getEligibleExercises(data, oneMinuteConfiguration)
+    .some((item) => item.id === 'one-minute'),
+  'Un exercice d’une minute doit être admissible avec un plafond d’une minute.');
+  const session = genererSession(20, data, {}, oneMinuteConfiguration, { random: () => 0 });
+  assert(session.sequences.some((sequence) => sequence.exerciceId === 'one-minute'),
+    'Le moteur doit pouvoir intégrer l’exercice d’une minute à une séance.');
+});
+
 await test('respecte le plafond de durée, y compris pour un exercice forcé, et explique le tirage', () => {
   const data = library([
     exercise('within-limit', 'family-a', 2),
