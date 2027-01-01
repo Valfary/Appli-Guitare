@@ -149,6 +149,7 @@ export function render({
   wakeLockStatus,
   onComplete,
   onPass,
+  onAbort,
   onBackToGenerate
 }) {
   const sequences = [...sessionSequences].sort((a, b) => a.ordre - b.ordre);
@@ -314,17 +315,25 @@ export function render({
     await runAction(() => onPass(sequence));
   });
   const leave = button('Quitter le déroulé', onBackToGenerate);
-  actions.append(finish, pass, leave);
+  const abort = button('Interrompre la séance', () => {
+    if (!window.confirm('Interrompre cette séance ? Elle et ses séquences seront retirées de l’application. Une trace de suppression sera conservée pour la synchronisation des sauvegardes.')) {
+      return;
+    }
+    void runAction(onAbort, 'Interruption…');
+  });
+  abort.classList.add('library-button-danger');
+  actions.append(finish, pass, leave, abort);
   screen.append(actions);
 
   let busy = false;
-  async function runAction(action) {
+  async function runAction(action, pendingMessage = 'Enregistrement…') {
     if (busy) return;
     busy = true;
     finish.disabled = true;
     pass.disabled = true;
     leave.disabled = true;
-    status.textContent = 'Enregistrement…';
+    abort.disabled = true;
+    status.textContent = pendingMessage;
     try {
       await action();
     } catch (error) {
@@ -332,8 +341,9 @@ export function render({
       finish.disabled = false;
       pass.disabled = false;
       leave.disabled = false;
-      status.textContent = `L’enregistrement a échoué : ${error.message}`;
-      console.error('L’enregistrement de la séquence a échoué.', error);
+      abort.disabled = false;
+      status.textContent = `L’action a échoué : ${error.message}`;
+      console.error('L’action du déroulé a échoué.', error);
     }
   }
 

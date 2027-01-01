@@ -2,6 +2,7 @@ import { dataStore, initializeDataStore } from '../data/database.js';
 import { ensureInitialCategories } from '../data/library.js';
 import { createUuid } from '../data/model.js';
 import { createSessionRecords, recordSequenceResult } from '../logic/deroulement.js';
+import { softDeleteSession } from '../logic/historique.js';
 import { genererSession, getEligibleExercises } from '../logic/session.js';
 import { render as renderAdjustment } from './ajustement.js';
 import { render as renderRun } from './deroule.js';
@@ -159,6 +160,7 @@ export async function render() {
       wakeLockStatus,
       onComplete: (sequence, result) => saveSequenceResult(sequence, 'terminee', result),
       onPass: (sequence) => saveSequenceResult(sequence, 'passee'),
+      onAbort: abortSession,
       onBackToGenerate: backToGeneration
     }));
   }
@@ -256,6 +258,25 @@ export async function render() {
     }
     if (update.session.statut === 'realisee') await releaseScreenWakeLock();
     showRun();
+  }
+
+  async function abortSession() {
+    if (!activeSession || activeSession.statut !== 'en_cours') {
+      throw new Error('Aucune session en cours à interrompre.');
+    }
+    const timestamp = new Date().toISOString();
+    const deleted = softDeleteSession({
+      ...activeSession,
+      statut: 'abandonnee',
+      heureFin: timestamp
+    }, activeSequences, timestamp);
+    await dataStore.saveSessionState(deleted.session, deleted.sequences);
+    data.history.sessions = data.history.sessions.map((session) =>
+      session.id === deleted.session.id ? deleted.session : session);
+    const deletedSequences = new Map(deleted.sequences.map((sequence) => [sequence.id, sequence]));
+    data.history.sequences = data.history.sequences.map((sequence) =>
+      deletedSequences.get(sequence.id) ?? sequence);
+    backToGeneration();
   }
 
   function renderScreen() {

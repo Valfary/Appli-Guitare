@@ -181,6 +181,7 @@ Liste des séquences groupées par partie : nom, durée, commentaire de la derni
 
 ### 7.3 Déroulé
 Une séquence à la fois : nom, famille, durée prévue, commentaire de la dernière réalisation (et dernier tempo atteint). En fin de séquence : notation à quatre boutons (à revoir, difficile, correct, maîtrisé ; facultative), commentaire (facultatif), tempo atteint (facultatif), durée réelle (par défaut égale à la durée prévue, modifiable). Boutons « Terminer » et « Passer ». Indicateur de progression dans la session. Session enregistrée en continu (statut `en_cours`). Fin : écran de récapitulatif, passage au statut `realisee`. Écran conçu avec un emplacement réservé pour le minuteur et le métronome (V2).
+Un bouton « Interrompre la séance » permet d’abandonner la session en cours après confirmation ; la séance et ses séquences sont supprimées logiquement et exclues de l’application, avec conservation des marqueurs de suppression pour la synchronisation des sauvegardes.
 Option d'affichage : gros caractères, écran lisible sur un pupitre ; demande de maintien de l'écran allumé (Wake Lock) lorsque disponible, sans que l'application en dépende.
 
 ### 7.4 Bibliothèque
